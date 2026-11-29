@@ -25,6 +25,7 @@ import type { Move, PersonObj } from "@/lib/warehouse3d/scene";
 import { Warehouse3D } from "@/components/pull/Warehouse3D";
 import { WorkerIcon } from "@/components/pull/WorkerIcon";
 import { breakPair, breakShort, breakSlots, type BreakSlot } from "@/lib/break-times";
+import { usePhotoUrls } from "@/lib/photos";
 
 /* สีเวลาพักตามลำดับในผลัด (ผู้ใช้กำหนด 28 พ.ย. 2569): รอบที่ 1 เหลืองสว่าง · 2 ฟ้าสว่าง · 3 เขียวสว่าง (ผลัดดึกไล่ลำดับเดียวกัน) */
 const BREAK_COLORS = ["#ffe500", "#2ec5ff", "#3ee66b", "#ff9ecd", "#c9a7ff", "#ffb35c"];
@@ -43,6 +44,9 @@ export default function LayoutPage() {
   }, [warehouses, myWarehouseIds, profile.role]);
   const sel = usePullSelection(whs, profile.warehouse_id);
   const { data, setData, err, reload, at } = usePullBoard(sel.wh, sel.date, sel.shift);
+  /* รูปพนักงาน (ถ้ามี) แทนไอคอนการ์ตูน · ลิงก์ชั่วคราว 1 ชม. */
+  const bookedIds = useMemo(() => (data?.bookings ?? []).map((b) => b.user_id), [data]);
+  const photos = usePhotoUrls(bookedIds);
   const opts = useOptions(["pull_break_time", "pull_duty"]);
   const dutyList = (opts.pull_duty ?? []).filter((o) => o.is_active).sort((a, b) => a.sort_order - b.sort_order);
   /* มอบหมายงานพิเศษ: เลือกงาน → แตะชื่อคน → บันทึก */
@@ -105,13 +109,13 @@ export default function LayoutPage() {
         /* ป้ายบนแผนที่: รูปการ์ตูน (เหมือนการ์ด) + ชื่อเล่น + เวลาพัก 2 รอบ (สีเดียวกับการ์ด) */
         return {
           id: b.id, x: mapPos[b.id].x, y: mapPos[b.id].y, color: skillStyle(b.skill_name).color,
-          label: p?.nickname || p?.name.split(" ")[0] || "พนักงาน", seed: b.user_id, group: b.skill_name, groupLabel: b.skill_name,
+          label: p?.nickname || p?.name.split(" ")[0] || "พนักงาน", seed: b.user_id, photo: photos.get(b.user_id), group: b.skill_name, groupLabel: b.skill_name,
           sub: `${b.duty ? `${b.duty} · ` : ""}${pair ? breakShort(pair) : "ยังไม่ตั้งเวลาพัก"}`,
           subBg: t ? BREAK_COLORS[Math.max(0, firsts.indexOf(t)) % BREAK_COLORS.length] : "#eef1f6",
           subFg: t ? "#16204a" : "#5a6482",
         };
       });
-  }, [data, mapPos, mapSrc, mapOn, opts.pull_break_time, sel.shift]);
+  }, [data, mapPos, mapSrc, mapOn, opts.pull_break_time, sel.shift, photos]);
 
   const bar = (
     <BoardBar
@@ -429,7 +433,7 @@ export default function LayoutPage() {
                             </span>
                           )}
                           <span className="mt-3 rounded-full bg-white p-[3px] shadow-[0_4px_14px_rgba(17,28,65,0.18)]">
-                            <WorkerIcon color={st.color} seed={p.booking.user_id} size={84} />
+                            <WorkerIcon color={st.color} seed={p.booking.user_id} size={84} photo={photos.get(p.booking.user_id)} />
                           </span>
                           <span className="mt-2 w-full truncate px-2 text-[18px] leading-tight font-bold text-ink">{p.person?.nickname || p.person?.name.split(" ")[0] || "พนักงาน"}</span>
                           <span className="w-full truncate px-2 text-[12px] text-muted">{p.person?.employee_code}{other ? ` · มาจาก ${p.person?.warehouse_code}` : ""}</span>

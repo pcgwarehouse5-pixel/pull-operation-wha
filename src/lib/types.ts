@@ -97,6 +97,8 @@ export type Profile = {
   employment_type: string | null;
   phone: string | null;
   line_id: string | null;
+  /** path รูปพนักงานในที่เก็บ avatars (migration 0042) */
+  avatar_url?: string | null;
   warehouse_id: string | null;
   role: AppRole;
   status: "active" | "resigned";

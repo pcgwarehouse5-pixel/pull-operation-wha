@@ -13,6 +13,7 @@ import { sb } from "@/lib/supabase";
 import { fullName } from "@/lib/types";
 import { localizeError, useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
+import { PhotoField } from "@/components/PhotoField";
 
 export default function ProfilePage() {
   const { profile, warehouses, reload, preview, signOut } = useApp();
@@ -73,6 +74,10 @@ export default function ProfilePage() {
         </dl>
         <p className="mt-2 text-[13px] text-muted">{t("pf.adminNote")}</p>
       </Card>
+
+      <div className="mb-4">
+        <PhotoField userId={profile.id} path={profile.avatar_url ?? null} name={profile.nickname || profile.first_name_th} self demo={!!preview} onChange={() => void reload()} />
+      </div>
 
       <Card className="mb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

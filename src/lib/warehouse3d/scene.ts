@@ -21,6 +21,8 @@ export type PersonObj = {
   groupLabel: string;
   /** ใช้เลือกสีผิว/เสื้อของรูปการ์ตูน (เช่น รหัสพนักงาน) · ไม่ใส่ = ใช้ id */
   seed?: string;
+  /** ลิงก์รูปพนักงาน (ถ้ามี แสดงแทนรูปการ์ตูน · migration 0042) */
+  photo?: string;
   /** บรรทัดที่ 2 ของป้าย เช่น "พัก 12:00" · สีพื้น/สีตัวอักษรของแถบนั้น */
   sub?: string;
   subBg?: string;
@@ -862,7 +864,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     const av = document.createElement("img");
     av.alt = "";
     av.draggable = false;
-    av.style.cssText = `display:block;flex:none;width:calc(var(--lk,1)*${AV_PX}px);height:calc(var(--lk,1)*${AV_PX}px);pointer-events:none`;
+    av.crossOrigin = "anonymous"; // รูปพนักงานจากที่เก็บไฟล์: ให้วาดลงภาพที่บันทึกได้
+    av.style.cssText = `display:block;flex:none;width:calc(var(--lk,1)*${AV_PX}px);height:calc(var(--lk,1)*${AV_PX}px);pointer-events:none;object-fit:cover;border-radius:50%`;
     const col = document.createElement("span");
     col.style.cssText = `display:flex;flex-direction:column;align-items:center;gap:calc(var(--lk,1)*${TAG_GAP}px)`;
     const nm = document.createElement("span");
@@ -908,7 +911,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       }
       /* กำลังลากคนนี้อยู่ = คงตำแหน่งบนจอไว้ก่อน */
       o.p = drag?.ids.includes(p.id) ? { ...p, x: o.p.x, y: o.p.y } : p;
-      const icon = workerIconUrl(p.color, p.seed ?? p.id);
+      const icon = p.photo ?? workerIconUrl(p.color, p.seed ?? p.id);
       if (o.av.getAttribute("src") !== icon) o.av.src = icon;
       o.nm.textContent = p.label;
       o.sb.textContent = p.sub ?? "";
@@ -1149,7 +1152,15 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       m.stroke();
       if (o.av.complete && o.av.naturalWidth) {
         const r = at(o.av);
-        m.drawImage(o.av, r.x, r.y, r.w, r.h);
+        if (o.p.photo) {
+          /* รูปพนักงาน: ตัดเป็นวงกลมเหมือนบนจอ */
+          m.save();
+          m.beginPath();
+          m.arc(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) / 2, 0, Math.PI * 2);
+          m.clip();
+          m.drawImage(o.av, r.x, r.y, r.w, r.h);
+          m.restore();
+        } else m.drawImage(o.av, r.x, r.y, r.w, r.h);
       }
       m.textAlign = "center";
       m.font = `700 ${NAME_PX * LK}px ${FONT}`;

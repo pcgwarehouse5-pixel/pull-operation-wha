@@ -22,6 +22,7 @@ function SummaryItem({ label, value, missing }: { label: string; value: string |
   );
 }
 import { EMPLOYEE_FLAGS, ROLE_LABEL, ROLE_RANK, fullName, isGlobal, isManager, isManagerRole, type Employee, type Skill } from "@/lib/types";
+import { PhotoField } from "@/components/PhotoField";
 
 function toValues(e: Employee): EmployeeValues {
   return {
@@ -160,6 +161,10 @@ export default function EmployeePage({ id }: { id: string }) {
           <SummaryItem label="ประเภทพนักงาน" value={emp.employment_type ? labelOf(opts.employment_type, emp.employment_type) : null} missing={missing.includes("employment_type")} />
           <SummaryItem label="นามสกุล" value={emp.last_name_th || (missing.includes("last_name") ? null : "อยู่ในช่องชื่อ")} missing={missing.includes("last_name")} />
         </dl>
+
+        <div className="mt-3">
+          <PhotoField userId={emp.id} path={emp.avatar_url ?? null} name={emp.nickname || emp.first_name_th} self={emp.id === me.id} readOnly={!canEdit && emp.id !== me.id} demo={!!demo} onChange={(p) => setEmp({ ...emp, avatar_url: p })} />
+        </div>
 
         <div className="mt-3">
           <p className="mb-1.5 text-[14px] font-semibold text-muted">ทักษะ ({savedSkillList.length})</p>
