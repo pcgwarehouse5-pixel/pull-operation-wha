@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { WAREHOUSE_MAPS } from "./maps";
+import { MAP_NEIGHBOR, WAREHOUSE_MAPS } from "./maps";
 import { workerIconUrl } from "../worker-icon";
 import type { ViewMode, WhMap } from "./types";
 
@@ -599,158 +599,175 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   }
 
   /* ---------- สร้างคลัง ---------- */
+  let VIEWB: [number, number, number, number] | null = null;
   function build(key: string) {
-    const M = MAPS[key];
-    if (!M) return;
+    const M0 = MAPS[key];
+    if (!M0) return;
     if (root) { scene.remove(root); disposeTree(root); }
     root = new THREE.Group();
     scene.add(root);
     cur = key;
-    const [x0, y0, x1, y1] = M.bounds, W = x1 - x0, D = y1 - y0, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2, H = M.rackH;
+    /* คลังข้างเคียงในอาคารเดียวกัน (เช่น WH32 อยู่ซ้ายของ WH5) วาดต่อกันในฉากเดียว · กล้องยังจับคลังที่เลือก */
+    const nk = MAP_NEIGHBOR[key], N0 = nk ? MAPS[nk] : undefined;
+    const parts: [WhMap, string][] = N0 ? [[M0, key], [N0, nk!]] : [[M0, key]];
+    const UB = parts.reduce((b, [m]) => [Math.min(b[0], m.bounds[0]), Math.min(b[1], m.bounds[1]), Math.max(b[2], m.bounds[2]), Math.max(b[3], m.bounds[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+    const [x0, y0, x1, y1] = UB, W = x1 - x0, D = y1 - y0, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2;
+    /* มุมกล้องเริ่มต้น: ทั้งอาคาร (ทุกคลังที่วาด) */
+    VIEWB = parts.reduce((b, [m]) => { const v = m.view || m.bounds; return [Math.min(b[0], v[0]), Math.min(b[1], v[1]), Math.max(b[2], v[2]), Math.max(b[3], v[3])] as [number, number, number, number]; }, [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number]);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(W * 3, D * 3), new THREE.MeshStandardMaterial({ color: TH.ground, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -1, cz); ground.receiveShadow = true; add(ground);
     const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 4, D), new THREE.MeshStandardMaterial({ color: TH.floor, roughness: 0.9 }));
     floor.position.set(cx, -2, cz); floor.receiveShadow = true; add(floor);
-    for (const z of M.zones || []) {
-      const [zx, zy, zw, zh] = z.r, p = new THREE.Mesh(new THREE.PlaneGeometry(zw, zh), new THREE.MeshStandardMaterial({ color: z.c, roughness: 1 }));
-      p.rotation.x = -Math.PI / 2; p.position.set(zx + zw / 2, 0.6, zy + zh / 2); p.receiveShadow = true; add(p);
-      if (z.t) { const s = textSprite(z.t, Math.min(28, zh * 0.35) * (z.s || 1), "#b58500"); s.position.set(zx + zw / 2, 1.2, zy + zh / 2); add(s); }
-    }
-    siteDetail(M);
-    for (const [ox, oy, ow, oh, t] of M.offices || []) {
-      const o = box(ow, H * 0.45, oh, 0xdbe6f1); o.position.set(ox + ow / 2, H * 0.225, oy + oh / 2); add(o);
-      const s = textSprite(t, 22); s.position.set(ox + ow / 2, H * 0.45 + 1, oy + oh / 2); add(s);
-    }
-    /* ชั้นวาง: เสา · คาน · พาเลท + กล่องสินค้า (วาดแบบ Instanced = หลายพันชิ้นในครั้งเดียว) */
-    type B6 = [number, number, number, number, number, number];
-    const ups: B6[] = [], beams: B6[] = [], pals: B6[] = [], goods: B6[] = [], shut: B6[] = [], shU: B6[] = [], shB: B6[] = [], shG: B6[] = [], yel: B6[] = [], blk: B6[] = [], blu: B6[] = [], roll: B6[] = [];
-    const R = rand(key.length * 7919 + M.boxes.length);
-    /* โซนสีชั้นวาง (rackZones): ชั้นวางในโซนใช้สีโซน + พื้นโซน + ป้ายท้ายแถว + ป้ายโซนลอย */
-    const RZ = (M.rackZones || []).map((z) => ({ ...z, U: [] as B6[], B: [] as B6[], G: [] as B6[], rows: [] as number[][] }));
-    const zoneOf = (x: number, y: number) => RZ.find((z) => x >= z.r[0] && x <= z.r[0] + z.r[2] && y >= z.r[1] && y <= z.r[1] + z.r[3]);
-    let RU = ups, RB = beams, RG = goods;
-    /* ชั้นวางตามแบบ Typical Rack: สูง 11.3 ม. · คาน 7 ชั้น + วางพื้น = 8 ชั้น · ช่องละ 2.7 ม. วาง 2 พาเลท · หลังชนหลัง */
-    const rackSpec = (bx: number, by: number, bw: number, bh: number) => {
-      const S = M.rack!, P = M.pxm, along = bh >= bw, L = along ? bh : bw, WdAll = along ? bw : bh;
-      const nb = Math.max(1, Math.round(L / (P * S.bay))), step = L / nb, top = P * S.h;
-      const unit = P * (S.depth || 2.1), nr = Math.max(1, Math.round(WdAll / (unit * 1.25))), pitch = WdAll / nr, Wd = Math.min(unit, pitch * 0.9);
-      const side = P * (S.side || 0.9), lv = [0, ...S.beams].map((v) => v * P);
-      for (let r = 0; r < nr; r++) {
-        const off = r * pitch + (pitch - Wd) / 2, Pt = (u: number, v: number) => (along ? [bx + off + v, by + u] : [bx + u, by + off + v]);
-        for (let i = 0; i <= nb; i++) for (const v of [0.6, side, Wd - side, Wd - 0.6]) { const [px, pz] = Pt(i * step, v); RU.push([px, top / 2, pz, 1.6, top, 1.6]); }
-        for (const y of lv.slice(1)) for (const v of [0.6, side, Wd - side, Wd - 0.6]) { const [px, pz] = Pt(L / 2, v); RB.push(along ? [px, y - 1, pz, 1.4, 2, L] : [px, y - 1, pz, L, 2, 1.4]); }
-        for (let i = 0; i < nb; i++) for (let k = 0; k < lv.length; k++) for (const v of [side / 2, Wd - side / 2]) for (let q = 0; q < S.per; q++) {
-          if (R() < 0.2) continue;
-          const u = i * step + (step * (q + 0.5)) / S.per, [px, pz] = Pt(u, v), y = lv[k] + (k ? 0 : 0.2), gh = P * 1.2 * (0.55 + R() * 0.4);
-          const pw = Math.min(P * 1.0, (step / S.per) * 0.86), pd = Math.min(P * 1.2, side * 0.95);
-          const [w1, d1] = along ? [pd, pw] : [pw, pd];
-          pals.push([px, y + 0.8, pz, w1, 1.6, d1]); RG.push([px, y + 1.6 + gh / 2, pz, w1 * 0.94, gh, d1 * 0.94]);
-        }
+    const addContent = (M: WhMap, key: string, neighbor: boolean) => {
+      const H = M.rackH;
+      for (const z of M.zones || []) {
+        const [zx, zy, zw, zh] = z.r, p = new THREE.Mesh(new THREE.PlaneGeometry(zw, zh), new THREE.MeshStandardMaterial({ color: z.c, roughness: 1 }));
+        p.rotation.x = -Math.PI / 2; p.position.set(zx + zw / 2, 0.6, zy + zh / 2); p.receiveShadow = true; add(p);
+        if (z.t) { const s = textSprite(z.t, Math.min(28, zh * 0.35) * (z.s || 1), "#b58500"); s.position.set(zx + zw / 2, 1.2, zy + zh / 2); add(s); }
       }
-    };
-    for (const [bx, by, bw, bh, t] of M.boxes) {
-      if (t === "flowrack") {
-        /* Flow Rack ทะลุผนัง Dock · 1 ชุด = 2 ช่องทาง · ชั้นล่าง = รางลูกกลิ้งเอียงมีพาเลทสินค้า · ชั้นบน = กองพาเลทเปล่าสีน้ำเงิน */
-        const P = M.pxm, along = bh >= bw, L = along ? bh : bw, Wd = along ? bw : bh, top = P * 6, deck = P * 3.3;
-        const Pt = (u: number, v: number) => (along ? [bx + v, by + u] : [bx + u, by + v]);
-        const bx3 = (u: number, v: number, y: number, du: number, h: number, dv: number): B6 => { const [px, pz] = Pt(u, v); return along ? [px, y, pz, dv, h, du] : [px, y, pz, du, h, dv]; };
-        const nf = Math.max(2, Math.round(L / (P * 3)));
-        for (let i = 0; i <= nf; i++) for (const v of [0.5, Wd / 2, Wd - 0.5]) { const u = (i * L) / nf; ups.push(bx3(u, v, top / 2, 1.1, top, 1.1)); if (i === 0) yel.push(bx3(u - 0.3, v, P * 0.5, 1.5, P * 1, 1.5)); }
-        for (const v of [0.5, Wd / 2, Wd - 0.5]) for (const y of [deck, top - 1]) beams.push(bx3(L / 2, v, y, L, 1.3, 1.1));
-        for (let i = 0; i <= nf; i++) { const u = (i * L) / nf; beams.push(bx3(u, Wd / 2, deck, 1.1, 1.3, Wd)); }
-        for (let i = 0; i < nf; i++) for (const k of [0.3, 0.7]) ups.push(bx3(((i + 0.5) * L) / nf, Wd / 2, top * k, (L / nf) * 1.15, 0.5, 0.5));
-        const lane = Wd / 2, n = Math.max(2, Math.floor(L / (P * 1.35)));
-        for (const lvl of [0, 1]) {
-          const vc = lane * (lvl + 0.5);
-          roll.push(bx3(L / 2, vc, P * 0.35, L, 0.6, lane * 0.85));
-          blk.push(bx3(-P * 1.2, vc, 0.25, P * 2.4, 0.5, lane * 0.9));
-          for (let i = 0; i < n; i++) {
-            if (R() < 0.3) continue;
-            const u = ((i + 0.5) * L) / n, y = P * 0.45 + (P * 0.15 * u) / L;
-            pals.push(bx3(u, vc, y + P * 0.07, P * 1.15, P * 0.14, lane * 0.8)); const gh = P * (1 + R() * 0.35); goods.push(bx3(u, vc, y + P * 0.14 + gh / 2, P * 1.1, gh, lane * 0.76));
-          }
-          for (let i = 0; i < n; i++) {
-            if (R() < 0.35) continue;
-            const u = ((i + 0.5) * L) / n, k = 3 + Math.floor(R() * 6);
-            blu.push(bx3(u, vc, deck + 0.7 + k * P * 0.075, P * 1.15, k * P * 0.15, lane * 0.8));
+      siteDetail(M);
+      for (const [ox, oy, ow, oh, t] of M.offices || []) {
+        const o = box(ow, H * 0.45, oh, 0xdbe6f1); o.position.set(ox + ow / 2, H * 0.225, oy + oh / 2); add(o);
+        const s = textSprite(t, 22); s.position.set(ox + ow / 2, H * 0.45 + 1, oy + oh / 2); add(s);
+      }
+      /* ชั้นวาง: เสา · คาน · พาเลท + กล่องสินค้า (วาดแบบ Instanced = หลายพันชิ้นในครั้งเดียว) */
+      type B6 = [number, number, number, number, number, number];
+      const ups: B6[] = [], beams: B6[] = [], pals: B6[] = [], goods: B6[] = [], shut: B6[] = [], shU: B6[] = [], shB: B6[] = [], shG: B6[] = [], yel: B6[] = [], blk: B6[] = [], blu: B6[] = [], roll: B6[] = [];
+      const R = rand(key.length * 7919 + M.boxes.length);
+      /* โซนสีชั้นวาง (rackZones): ชั้นวางในโซนใช้สีโซน + พื้นโซน + ป้ายท้ายแถว + ป้ายโซนลอย */
+      const RZ = (M.rackZones || []).map((z) => ({ ...z, U: [] as B6[], B: [] as B6[], G: [] as B6[], rows: [] as number[][] }));
+      const zoneOf = (x: number, y: number) => RZ.find((z) => x >= z.r[0] && x <= z.r[0] + z.r[2] && y >= z.r[1] && y <= z.r[1] + z.r[3]);
+      let RU = ups, RB = beams, RG = goods;
+      /* ชั้นวางตามแบบ Typical Rack: สูง 11.3 ม. · คาน 7 ชั้น + วางพื้น = 8 ชั้น · ช่องละ 2.7 ม. วาง 2 พาเลท · หลังชนหลัง */
+      const rackSpec = (bx: number, by: number, bw: number, bh: number) => {
+        const S = M.rack!, P = M.pxm, along = bh >= bw, L = along ? bh : bw, WdAll = along ? bw : bh;
+        const nb = Math.max(1, Math.round(L / (P * S.bay))), step = L / nb, top = P * S.h;
+        const unit = P * (S.depth || 2.1), nr = Math.max(1, Math.round(WdAll / (unit * 1.25))), pitch = WdAll / nr, Wd = Math.min(unit, pitch * 0.9);
+        const side = P * (S.side || 0.9), lv = [0, ...S.beams].map((v) => v * P);
+        for (let r = 0; r < nr; r++) {
+          const off = r * pitch + (pitch - Wd) / 2, Pt = (u: number, v: number) => (along ? [bx + off + v, by + u] : [bx + u, by + off + v]);
+          for (let i = 0; i <= nb; i++) for (const v of [0.6, side, Wd - side, Wd - 0.6]) { const [px, pz] = Pt(i * step, v); RU.push([px, top / 2, pz, 1.6, top, 1.6]); }
+          for (const y of lv.slice(1)) for (const v of [0.6, side, Wd - side, Wd - 0.6]) { const [px, pz] = Pt(L / 2, v); RB.push(along ? [px, y - 1, pz, 1.4, 2, L] : [px, y - 1, pz, L, 2, 1.4]); }
+          for (let i = 0; i < nb; i++) for (let k = 0; k < lv.length; k++) for (const v of [side / 2, Wd - side / 2]) for (let q = 0; q < S.per; q++) {
+            if (R() < 0.2) continue;
+            const u = i * step + (step * (q + 0.5)) / S.per, [px, pz] = Pt(u, v), y = lv[k] + (k ? 0 : 0.2), gh = P * 1.2 * (0.55 + R() * 0.4);
+            const pw = Math.min(P * 1.0, (step / S.per) * 0.86), pd = Math.min(P * 1.2, side * 0.95);
+            const [w1, d1] = along ? [pd, pw] : [pw, pd];
+            pals.push([px, y + 0.8, pz, w1, 1.6, d1]); RG.push([px, y + 1.6 + gh / 2, pz, w1 * 0.94, gh, d1 * 0.94]);
           }
         }
-        continue;
-      }
-      if (t === "pyramid") {
-        /* กองพาเลทบนพื้นแบบพีระมิด (กลางกองสูงสุด ขอบเตี้ย) · กองละ 6×6 ช่อง มีทางเดินคั่น */
-        const P = M.pxm, cw = P * 1.15, ch = P * 1.35, gap = P * 2.2, bk = 6;
-        const nx = Math.floor((bw + gap) / (cw * bk + gap)) || 1, nz = Math.floor((bh + gap) / (ch * bk + gap)) || 1;
-        for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) for (let i = 0; i < bk; i++) for (let j = 0; j < bk; j++) {
-          const lvl = Math.min(4, 1 + Math.min(i, bk - 1 - i, j, bk - 1 - j)), px = bx + a * (cw * bk + gap) + (i + 0.5) * cw, pz = by + b * (ch * bk + gap) + (j + 0.5) * ch;
-          for (let k = 0; k < lvl; k++) { const y = k * P * 1.35; pals.push([px, y + P * 0.07, pz, cw * 0.9, P * 0.14, ch * 0.9]); goods.push([px, y + P * 0.14 + P * 0.6, pz, cw * 0.86, P * 1.2, ch * 0.86]); }
-        }
-        continue;
-      }
-      if (t === "shuttle") {
-        /* Shuttle Rack 7 ชั้น (WH32) · โครงเทาเข้ม · รางเขียว · สินค้าห่อฟิล์มโทนขาว-ฟ้า · 2 บล็อก มีทางเดินกลาง · รถ Shuttle แดงบางช่อง */
-        const P = M.pxm, lvN = 7, lh = P * 1.5, top = lvN * lh + P * 0.4, laneW = P * 1.4, pd = P * 1.25, aisle = P * 4;
-        const nl = Math.max(1, Math.floor(bw / laneW)), lw = bw / nl, blkD = (bh - aisle) / 2;
-        for (const yA of [by, by + blkD + aisle]) {
-          const np = Math.max(1, Math.floor(blkD / pd)), sp = blkD / np, nposts = Math.max(1, Math.round(blkD / (P * 2.7)));
-          for (let i = 0; i <= nl; i++) {
-            const x = bx + i * lw;
-            for (let j = 0; j <= nposts; j++) shU.push([x, top / 2, yA + (j * blkD) / nposts, 1.3, top, 1.3]);
-            for (let k = 1; k <= lvN; k++) shB.push([x, k * lh - 1, yA + blkD / 2, 1.5, 1.2, blkD]);
-          }
-          for (let k = 1; k <= lvN; k++) for (const yy of [yA, yA + blkD]) shB.push([bx + bw / 2, k * lh - 0.4, yy, bw, 1.6, 1.2]);
-          for (let i = 0; i < nl; i++) for (let k = 0; k < lvN; k++) {
-            const fill = 0.78 + R() * 0.2;
-            for (let j = 0; j < np; j++) {
-              if (R() > fill) continue;
-              const px = bx + (i + 0.5) * lw, pz = yA + (j + 0.5) * sp, y = k * lh + (k ? 0 : 0.3), gh = P * (0.9 + R() * 0.3);
-              pals.push([px, y + 0.7, pz, lw * 0.82, 1.4, sp * 0.9]); shG.push([px, y + 1.4 + gh / 2, pz, lw * 0.78, gh, sp * 0.86]);
+      };
+      for (const [bx, by, bw, bh, t] of M.boxes) {
+        if (t === "flowrack") {
+          /* Flow Rack ทะลุผนัง Dock · 1 ชุด = 2 ช่องทาง · ชั้นล่าง = รางลูกกลิ้งเอียงมีพาเลทสินค้า · ชั้นบน = กองพาเลทเปล่าสีน้ำเงิน */
+          const P = M.pxm, along = bh >= bw, L = along ? bh : bw, Wd = along ? bw : bh, top = P * 6, deck = P * 3.3;
+          const Pt = (u: number, v: number) => (along ? [bx + v, by + u] : [bx + u, by + v]);
+          const bx3 = (u: number, v: number, y: number, du: number, h: number, dv: number): B6 => { const [px, pz] = Pt(u, v); return along ? [px, y, pz, dv, h, du] : [px, y, pz, du, h, dv]; };
+          const nf = Math.max(2, Math.round(L / (P * 3)));
+          for (let i = 0; i <= nf; i++) for (const v of [0.5, Wd / 2, Wd - 0.5]) { const u = (i * L) / nf; ups.push(bx3(u, v, top / 2, 1.1, top, 1.1)); if (i === 0) yel.push(bx3(u - 0.3, v, P * 0.5, 1.5, P * 1, 1.5)); }
+          for (const v of [0.5, Wd / 2, Wd - 0.5]) for (const y of [deck, top - 1]) beams.push(bx3(L / 2, v, y, L, 1.3, 1.1));
+          for (let i = 0; i <= nf; i++) { const u = (i * L) / nf; beams.push(bx3(u, Wd / 2, deck, 1.1, 1.3, Wd)); }
+          for (let i = 0; i < nf; i++) for (const k of [0.3, 0.7]) ups.push(bx3(((i + 0.5) * L) / nf, Wd / 2, top * k, (L / nf) * 1.15, 0.5, 0.5));
+          const lane = Wd / 2, n = Math.max(2, Math.floor(L / (P * 1.35)));
+          for (const lvl of [0, 1]) {
+            const vc = lane * (lvl + 0.5);
+            roll.push(bx3(L / 2, vc, P * 0.35, L, 0.6, lane * 0.85));
+            blk.push(bx3(-P * 1.2, vc, 0.25, P * 2.4, 0.5, lane * 0.9));
+            for (let i = 0; i < n; i++) {
+              if (R() < 0.3) continue;
+              const u = ((i + 0.5) * L) / n, y = P * 0.45 + (P * 0.15 * u) / L;
+              pals.push(bx3(u, vc, y + P * 0.07, P * 1.15, P * 0.14, lane * 0.8)); const gh = P * (1 + R() * 0.35); goods.push(bx3(u, vc, y + P * 0.14 + gh / 2, P * 1.1, gh, lane * 0.76));
             }
-            if (R() < 0.06) { const zf = yA === by ? yA + blkD - P * 0.5 : yA + P * 0.5; shut.push([bx + (i + 0.5) * lw, k * lh + P * 0.35, zf, lw * 0.7, P * 0.3, P * 1.0]); }
+            for (let i = 0; i < n; i++) {
+              if (R() < 0.35) continue;
+              const u = ((i + 0.5) * L) / n, k = 3 + Math.floor(R() * 6);
+              blu.push(bx3(u, vc, deck + 0.7 + k * P * 0.075, P * 1.15, k * P * 0.15, lane * 0.8));
+            }
           }
+          continue;
         }
-        continue;
-      }
-      if (t === "pallet") {
-        /* พื้นที่วางพาเลทบนพื้น */
-        const n = Math.max(1, Math.floor(bw / (M.pxm * 1.3))), m = Math.max(1, Math.floor(bh / (M.pxm * 1.3)));
-        for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-          if (R() < 0.25) continue;
-          const px = bx + ((i + 0.5) * bw) / n, pz = by + ((j + 0.5) * bh) / m, hh = H * (0.12 + R() * 0.14);
-          goods.push([px, hh / 2, pz, (bw / n) * 0.82, hh, (bh / m) * 0.82]);
+        if (t === "pyramid") {
+          /* กองพาเลทบนพื้นแบบพีระมิด (กลางกองสูงสุด ขอบเตี้ย) · กองละ 6×6 ช่อง มีทางเดินคั่น */
+          const P = M.pxm, cw = P * 1.15, ch = P * 1.35, gap = P * 2.2, bk = 6;
+          const nx = Math.floor((bw + gap) / (cw * bk + gap)) || 1, nz = Math.floor((bh + gap) / (ch * bk + gap)) || 1;
+          for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) for (let i = 0; i < bk; i++) for (let j = 0; j < bk; j++) {
+            const lvl = Math.min(4, 1 + Math.min(i, bk - 1 - i, j, bk - 1 - j)), px = bx + a * (cw * bk + gap) + (i + 0.5) * cw, pz = by + b * (ch * bk + gap) + (j + 0.5) * ch;
+            for (let k = 0; k < lvl; k++) { const y = k * P * 1.35; pals.push([px, y + P * 0.07, pz, cw * 0.9, P * 0.14, ch * 0.9]); goods.push([px, y + P * 0.14 + P * 0.6, pz, cw * 0.86, P * 1.2, ch * 0.86]); }
+          }
+          continue;
         }
-        continue;
+        if (t === "shuttle") {
+          /* Shuttle Rack 7 ชั้น (WH32) · โครงเทาเข้ม · รางเขียว · สินค้าห่อฟิล์มโทนขาว-ฟ้า · 2 บล็อก มีทางเดินกลาง · รถ Shuttle แดงบางช่อง */
+          const P = M.pxm, lvN = 7, lh = P * 1.5, top = lvN * lh + P * 0.4, laneW = P * 1.4, pd = P * 1.25, aisle = P * 4;
+          const nl = Math.max(1, Math.floor(bw / laneW)), lw = bw / nl, blkD = (bh - aisle) / 2;
+          for (const yA of [by, by + blkD + aisle]) {
+            const np = Math.max(1, Math.floor(blkD / pd)), sp = blkD / np, nposts = Math.max(1, Math.round(blkD / (P * 2.7)));
+            for (let i = 0; i <= nl; i++) {
+              const x = bx + i * lw;
+              for (let j = 0; j <= nposts; j++) shU.push([x, top / 2, yA + (j * blkD) / nposts, 1.3, top, 1.3]);
+              for (let k = 1; k <= lvN; k++) shB.push([x, k * lh - 1, yA + blkD / 2, 1.5, 1.2, blkD]);
+            }
+            for (let k = 1; k <= lvN; k++) for (const yy of [yA, yA + blkD]) shB.push([bx + bw / 2, k * lh - 0.4, yy, bw, 1.6, 1.2]);
+            for (let i = 0; i < nl; i++) for (let k = 0; k < lvN; k++) {
+              const fill = 0.78 + R() * 0.2;
+              for (let j = 0; j < np; j++) {
+                if (R() > fill) continue;
+                const px = bx + (i + 0.5) * lw, pz = yA + (j + 0.5) * sp, y = k * lh + (k ? 0 : 0.3), gh = P * (0.9 + R() * 0.3);
+                pals.push([px, y + 0.7, pz, lw * 0.82, 1.4, sp * 0.9]); shG.push([px, y + 1.4 + gh / 2, pz, lw * 0.78, gh, sp * 0.86]);
+              }
+              if (R() < 0.06) { const zf = yA === by ? yA + blkD - P * 0.5 : yA + P * 0.5; shut.push([bx + (i + 0.5) * lw, k * lh + P * 0.35, zf, lw * 0.7, P * 0.3, P * 1.0]); }
+            }
+          }
+          continue;
+        }
+        if (t === "pallet") {
+          /* พื้นที่วางพาเลทบนพื้น */
+          const n = Math.max(1, Math.floor(bw / (M.pxm * 1.3))), m = Math.max(1, Math.floor(bh / (M.pxm * 1.3)));
+          for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+            if (R() < 0.25) continue;
+            const px = bx + ((i + 0.5) * bw) / n, pz = by + ((j + 0.5) * bh) / m, hh = H * (0.12 + R() * 0.14);
+            goods.push([px, hh / 2, pz, (bw / n) * 0.82, hh, (bh / m) * 0.82]);
+          }
+          continue;
+        }
+        if (M.rack) {
+          const z = zoneOf(bx + bw / 2, by + bh / 2);
+          RU = z ? z.U : ups; RB = z ? z.B : beams; RG = z ? z.G : goods;
+          rackSpec(bx, by, bw, bh);
+          if (z) z.rows.push([bx, by, bw, bh]);
+        }
       }
-      if (M.rack) {
-        const z = zoneOf(bx + bw / 2, by + bh / 2);
-        RU = z ? z.U : ups; RB = z ? z.B : beams; RG = z ? z.G : goods;
-        rackSpec(bx, by, bw, bh);
-        if (z) z.rows.push([bx, by, bw, bh]);
+      const inst = (list: B6[], color: number, o: { metal?: number; vary?: number[] } = {}) => {
+        if (!list.length) return;
+        const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: o.metal || 0 }), list.length);
+        const m4 = new THREE.Matrix4(), c = new THREE.Color();
+        list.forEach((b, i) => { m4.makeScale(b[3], b[4], b[5]); m4.setPosition(b[0], b[1], b[2]); mesh.setMatrixAt(i, m4); if (o.vary) mesh.setColorAt(i, c.setHex(o.vary[i % o.vary.length])); });
+        mesh.castShadow = mesh.receiveShadow = true;
+        add(mesh);
+      };
+      inst(ups, COL.navy, { metal: 0.3 }); inst(beams, COL.beam, { metal: 0.2 });
+      for (const z of RZ) {
+        inst(z.U, z.u, { metal: 0.3 }); inst(z.B, z.b, { metal: 0.2 }); inst(z.G, 0xffffff, { vary: z.g || COL.box });
+        const [zx, zy, zw, zh] = z.r, P = M.pxm, top = P * (M.rack ? M.rack.h : 8), css = "#" + z.b.toString(16).padStart(6, "0");
+        const fl = new THREE.Mesh(new THREE.PlaneGeometry(zw, zh), stdMat({ color: new THREE.Color(z.f).getHex(), roughness: 1 })); fl.rotation.x = -Math.PI / 2; fl.position.set(zx + zw / 2, 0.5, zy + zh / 2); fl.receiveShadow = true; add(fl);
+        for (const [a, b2, w, h] of [[zx, zy, zw, 1.6], [zx, zy + zh - 1.6, zw, 1.6], [zx, zy, 1.6, zh], [zx + zw - 1.6, zy, 1.6, zh]]) { const e = new THREE.Mesh(new THREE.PlaneGeometry(w, h), basicMat(z.b)); e.rotation.x = -Math.PI / 2; e.position.set(a + w / 2, 0.9, b2 + h / 2); add(e); }
+        /* ป้ายท้ายแถว (ฝั่งทางเดินหน้า) สีโซน */
+        for (const [bx, by, bw, bh] of z.rows) { const along = bh >= bw, sg = box(along ? bw * 0.9 : P * 0.2, P * 1.6, along ? P * 0.2 : bh * 0.9, z.b); sg.position.set(along ? bx + bw / 2 : bx + bw + P * 0.2, top * 0.78, along ? by + bh + P * 0.2 : by + bh / 2); add(sg); }
+        if (z.cap) { const cp = new THREE.Mesh(new THREE.PlaneGeometry(zw, zh), new THREE.MeshBasicMaterial({ color: z.cap, transparent: true, opacity: z.co || 0.28, depthWrite: false })); cp.rotation.x = -Math.PI / 2; cp.position.set(zx + zw / 2, top + 1.5, zy + zh / 2); add(cp); }
+        const t = textSprite(z.t, z.sz || Math.min(46, zw * 0.09), z.tc || "#1b1d21", css + "ee"); t.position.set(zx + zw / 2, top + 8, zy + zh - 20); add(t);
       }
-    }
-    const inst = (list: B6[], color: number, o: { metal?: number; vary?: number[] } = {}) => {
-      if (!list.length) return;
-      const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: o.metal || 0 }), list.length);
-      const m4 = new THREE.Matrix4(), c = new THREE.Color();
-      list.forEach((b, i) => { m4.makeScale(b[3], b[4], b[5]); m4.setPosition(b[0], b[1], b[2]); mesh.setMatrixAt(i, m4); if (o.vary) mesh.setColorAt(i, c.setHex(o.vary[i % o.vary.length])); });
-      mesh.castShadow = mesh.receiveShadow = true;
-      add(mesh);
+      inst(pals, COL.wood); inst(goods, 0xffffff, { vary: COL.box });
+      inst(shut, 0xd9341e, { metal: 0.3 });
+      inst(shU, 0x46505c, { metal: 0.4 }); inst(shB, 0x16a34a, { metal: 0.2 }); inst(shG, 0xffffff, { vary: [0xeef4fa, 0xdfeaf5, 0xf7f9fc, 0xcfe0f0, 0xe6eef7, 0xbcd4ea] });
+      inst(yel, 0xf5c400); inst(blk, 0x1b1d21); inst(blu, 0x1f4fa8); inst(roll, 0x8d98a5, { metal: 0.5 });
+      /* ป้ายชื่อคลังข้างเคียง (ลอยเหนือกลางคลัง) ให้รู้ว่าเป็นอีกคลังในอาคารเดียวกัน */
+      if (neighbor) {
+        const [bx0, by0, bx1, by1] = M.bounds, t = textSprite(`${M.name} (คลังข้างเคียง)`, 46, "#1b2a5c", "rgba(255,255,255,.92)");
+        t.position.set((bx0 + bx1) / 2, (M.rack ? M.rack.h * M.pxm : H) + 30, (by0 + by1) / 2);
+        add(t);
+      }
     };
-    inst(ups, COL.navy, { metal: 0.3 }); inst(beams, COL.beam, { metal: 0.2 });
-    for (const z of RZ) {
-      inst(z.U, z.u, { metal: 0.3 }); inst(z.B, z.b, { metal: 0.2 }); inst(z.G, 0xffffff, { vary: z.g || COL.box });
-      const [zx, zy, zw, zh] = z.r, P = M.pxm, top = P * (M.rack ? M.rack.h : 8), css = "#" + z.b.toString(16).padStart(6, "0");
-      const fl = new THREE.Mesh(new THREE.PlaneGeometry(zw, zh), stdMat({ color: new THREE.Color(z.f).getHex(), roughness: 1 })); fl.rotation.x = -Math.PI / 2; fl.position.set(zx + zw / 2, 0.5, zy + zh / 2); fl.receiveShadow = true; add(fl);
-      for (const [a, b2, w, h] of [[zx, zy, zw, 1.6], [zx, zy + zh - 1.6, zw, 1.6], [zx, zy, 1.6, zh], [zx + zw - 1.6, zy, 1.6, zh]]) { const e = new THREE.Mesh(new THREE.PlaneGeometry(w, h), basicMat(z.b)); e.rotation.x = -Math.PI / 2; e.position.set(a + w / 2, 0.9, b2 + h / 2); add(e); }
-      /* ป้ายท้ายแถว (ฝั่งทางเดินหน้า) สีโซน */
-      for (const [bx, by, bw, bh] of z.rows) { const along = bh >= bw, sg = box(along ? bw * 0.9 : P * 0.2, P * 1.6, along ? P * 0.2 : bh * 0.9, z.b); sg.position.set(along ? bx + bw / 2 : bx + bw + P * 0.2, top * 0.78, along ? by + bh + P * 0.2 : by + bh / 2); add(sg); }
-      if (z.cap) { const cp = new THREE.Mesh(new THREE.PlaneGeometry(zw, zh), new THREE.MeshBasicMaterial({ color: z.cap, transparent: true, opacity: z.co || 0.28, depthWrite: false })); cp.rotation.x = -Math.PI / 2; cp.position.set(zx + zw / 2, top + 1.5, zy + zh / 2); add(cp); }
-      const t = textSprite(z.t, z.sz || Math.min(46, zw * 0.09), z.tc || "#1b1d21", css + "ee"); t.position.set(zx + zw / 2, top + 8, zy + zh - 20); add(t);
-    }
-    inst(pals, COL.wood); inst(goods, 0xffffff, { vary: COL.box });
-    inst(shut, 0xd9341e, { metal: 0.3 });
-    inst(shU, 0x46505c, { metal: 0.4 }); inst(shB, 0x16a34a, { metal: 0.2 }); inst(shG, 0xffffff, { vary: [0xeef4fa, 0xdfeaf5, 0xf7f9fc, 0xcfe0f0, 0xe6eef7, 0xbcd4ea] });
-    inst(yel, 0xf5c400); inst(blk, 0x1b1d21); inst(blu, 0x1f4fa8); inst(roll, 0x8d98a5, { metal: 0.5 });
+    for (const [m, k] of parts) addContent(m, k, m !== M0);
     mergeStatic(root);
     /* แสง + เงา + หมอก ตามขนาดคลัง */
     const span = Math.max(W, D);
@@ -769,7 +786,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     sizeToEl();
     const M = cur ? MAPS[cur] : null;
     if (!M) return;
-    const full = M.view || M.bounds, focus = FOCUS && OBJS.size > 0;
+    const full = VIEWB ?? (M.view || M.bounds), focus = FOCUS && OBJS.size > 0;
     const [x0, y0, x1, y1] = focus ? peopleArea(full) : full, W = x1 - x0, D = y1 - y0, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2;
     const top = VMODE === "top", front = VMODE === "front";
     const dir = top ? new THREE.Vector3(0, 1, 0.001) : front ? new THREE.Vector3(0, 0.4, 0.92).normalize() : camera.aspect < 1 ? new THREE.Vector3(0, 0.86, 0.5).normalize() : new THREE.Vector3(0, 0.62, 0.78).normalize();
