@@ -26,7 +26,9 @@ import { Warehouse3D } from "@/components/pull/Warehouse3D";
 import { WorkerIcon } from "@/components/pull/WorkerIcon";
 import { breakPair, breakShort, breakSlots, type BreakSlot } from "@/lib/break-times";
 
-const BREAK_COLORS = ["#facc15", "#fb923c", "#ef4444", "#38bdf8", "#a78bfa", "#34d399"];
+/* สีเวลาพักตามลำดับในผลัด (ผู้ใช้กำหนด 28 พ.ย. 2569): รอบที่ 1 เหลืองสว่าง · 2 ฟ้าสว่าง · 3 เขียวสว่าง (ผลัดดึกไล่ลำดับเดียวกัน) */
+const BREAK_COLORS = ["#ffe500", "#2ec5ff", "#3ee66b", "#ff9ecd", "#c9a7ff", "#ffb35c"];
+const DUTY_BG = "#e11d48";
 const GROUP_ICON: Record<string, IconName> = { RT: "forklift", Checker: "clipboard", OP: "trolley", Picker: "cart", CT: "box", โหลดสินค้า: "truck", อื่นๆ: "users" };
 const hm = (t: string | null) => (t ? t.slice(0, 5) : null);
 
@@ -41,7 +43,11 @@ export default function LayoutPage() {
   }, [warehouses, myWarehouseIds, profile.role]);
   const sel = usePullSelection(whs, profile.warehouse_id);
   const { data, setData, err, reload, at } = usePullBoard(sel.wh, sel.date, sel.shift);
-  const opts = useOptions(["pull_break_time"]);
+  const opts = useOptions(["pull_break_time", "pull_duty"]);
+  const dutyList = (opts.pull_duty ?? []).filter((o) => o.is_active).sort((a, b) => a.sort_order - b.sort_order);
+  /* มอบหมายงานพิเศษ: เลือกงาน → แตะชื่อคน → บันทึก */
+  const [assign, setAssign] = useState<{ duty: string; picked: Set<string> } | null>(null);
+  const [savingDuty, setSavingDuty] = useState(false);
   const [group, setGroup] = useState("ทั้งหมด");
   const [editing, setEditing] = useState<Placed | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -100,7 +106,7 @@ export default function LayoutPage() {
         return {
           id: b.id, x: mapPos[b.id].x, y: mapPos[b.id].y, color: skillStyle(b.skill_name).color,
           label: p?.nickname || p?.name.split(" ")[0] || "พนักงาน", seed: b.user_id, group: b.skill_name, groupLabel: b.skill_name,
-          sub: pair ? breakShort(pair) : "ยังไม่ตั้งเวลาพัก",
+          sub: `${b.duty ? `${b.duty} · ` : ""}${pair ? breakShort(pair) : "ยังไม่ตั้งเวลาพัก"}`,
           subBg: t ? BREAK_COLORS[Math.max(0, firsts.indexOf(t)) % BREAK_COLORS.length] : "#eef1f6",
           subFg: t ? "#16204a" : "#5a6482",
         };
@@ -143,6 +149,49 @@ export default function LayoutPage() {
     } catch (e) {
       setMsg({ tone: "error", text: errText(e) });
       setEditing(null);
+    }
+  }
+
+  /* มอบหมายงานพิเศษ: คนที่ติ๊ก = ได้งานนี้ · คนที่เคยได้งานนี้แต่เอาติ๊กออก = ล้าง */
+  function startAssign(duty: string) {
+    setEditing(null);
+    setAssign({ duty, picked: new Set(placed.filter((p) => p.booking.duty === duty).map((p) => p.booking.id)) });
+  }
+  function togglePick(id: string) {
+    setAssign((a) => {
+      if (!a) return a;
+      const picked = new Set(a.picked);
+      if (picked.has(id)) picked.delete(id);
+      else picked.add(id);
+      return { ...a, picked };
+    });
+  }
+  async function saveAssign() {
+    if (!assign || !data) return;
+    const add = data.bookings.filter((b) => assign.picked.has(b.id) && b.duty !== assign.duty).map((b) => b.id);
+    const clear = data.bookings.filter((b) => !assign.picked.has(b.id) && b.duty === assign.duty).map((b) => b.id);
+    setSavingDuty(true);
+    try {
+      if (demo) {
+        demo.previewSetPullDuty(add, assign.duty);
+        demo.previewSetPullDuty(clear, null);
+      } else {
+        if (add.length) {
+          const { error } = await sb().rpc("set_pull_duty", { p_ids: add, p_duty: assign.duty });
+          if (error) throw error;
+        }
+        if (clear.length) {
+          const { error } = await sb().rpc("set_pull_duty", { p_ids: clear, p_duty: null });
+          if (error) throw error;
+        }
+      }
+      setMsg({ tone: "success", text: `มอบหมาย "${assign.duty}" ${assign.picked.size} คนแล้ว${demo ? " · โหมดตัวอย่าง" : ""}` });
+      setAssign(null);
+      reload();
+    } catch (e) {
+      setMsg({ tone: "error", text: `มอบหมายงานไม่สำเร็จ: ${errText(e)}` });
+    } finally {
+      setSavingDuty(false);
     }
   }
 
@@ -313,6 +362,29 @@ export default function LayoutPage() {
             {canEdit && placed.length > 0 && <p className="mt-2 text-[13px] text-muted">แตะการ์ดพนักงานเพื่อตั้งเวลาพัก</p>}
           </Card>
 
+          {canEdit && placed.length > 0 && dutyList.length > 0 && !assign && (
+            <div className="flex flex-wrap items-center gap-2">
+              {dutyList.map((d) => {
+                const n = placed.filter((p) => p.booking.duty === d.label).length;
+                return (
+                  <Button key={d.value} variant="secondary" onClick={() => startAssign(d.label)}>
+                    <Icon name="users" size={18} /> มอบหมาย: {d.label}
+                    {n > 0 && <span className="ml-1 rounded-full px-2 text-[13px] text-white" style={{ background: DUTY_BG }}>{n} คน</span>}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+          {assign && (
+            <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl bg-[#fff1f4] p-3 ring-2 ring-[#e11d48]">
+              <p className="min-w-0 flex-1 text-[15px] font-semibold text-ink">
+                แตะชื่อคนที่ต้อง <b style={{ color: DUTY_BG }}>{assign.duty}</b> (แตะซ้ำ = เอาออก) · เลือกแล้ว {assign.picked.size} คน
+              </p>
+              <Button variant="secondary" onClick={() => setAssign(null)} disabled={savingDuty}>ยกเลิก</Button>
+              <Button onClick={saveAssign} disabled={savingDuty}>{savingDuty ? "กำลังบันทึก..." : "บันทึก"}</Button>
+            </div>
+          )}
+
           {placed.length === 0 && (
             <Alert tone="warning">
               ยังไม่มีคนที่จองเข้าคลังนี้ในวัน/กะนี้ <Link href="/pull" className="font-semibold underline">ไปหน้าดึงคน</Link>
@@ -339,21 +411,33 @@ export default function LayoutPage() {
                     const col = breakColor(t);
                     const pair = pairOf(p.booking.break_time);
                     const other = p.person && p.person.warehouse_id !== sel.wh;
+                    const picked = !!assign?.picked.has(p.booking.id);
                     return (
                       <li key={p.booking.id}>
                         <button
                           type="button"
                           disabled={!canEdit}
-                          onClick={() => setEditing(p)}
-                          className="flex w-full flex-col items-center overflow-hidden rounded-2xl bg-white text-center shadow-[0_2px_10px_rgba(17,28,65,0.08)] ring-1 ring-line transition active:scale-[0.98] enabled:hover:ring-2 enabled:hover:ring-brand/40 disabled:cursor-default"
+                          onClick={() => (assign ? togglePick(p.booking.id) : setEditing(p))}
+                          aria-pressed={assign ? picked : undefined}
+                          className={`relative flex w-full flex-col items-center overflow-hidden rounded-2xl bg-white text-center shadow-[0_2px_10px_rgba(17,28,65,0.08)] transition active:scale-[0.98] enabled:hover:ring-2 enabled:hover:ring-brand/40 disabled:cursor-default ${picked ? "ring-4 ring-[#e11d48]" : "ring-1 ring-line"}`}
                           style={{ backgroundImage: `linear-gradient(to bottom, ${st.color}26, #ffffff 58%)` }}
-                          aria-label={`${p.person?.name ?? "พนักงาน"} เวลาพัก ${pair ? `${pair.first}${pair.second ? ` และ ${pair.second}` : ""}` : "ยังไม่ตั้ง"}`}
+                          aria-label={`${p.person?.name ?? "พนักงาน"} เวลาพัก ${pair ? `${pair.first}${pair.second ? ` และ ${pair.second}` : ""}` : "ยังไม่ตั้ง"}${p.booking.duty ? ` งานพิเศษ ${p.booking.duty}` : ""}`}
                         >
+                          {assign && (
+                            <span className={`absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full text-[18px] font-bold ${picked ? "bg-[#e11d48] text-white" : "bg-white text-muted ring-2 ring-line"}`} aria-hidden="true">
+                              {picked ? "✓" : ""}
+                            </span>
+                          )}
                           <span className="mt-3 rounded-full bg-white p-[3px] shadow-[0_4px_14px_rgba(17,28,65,0.18)]">
                             <WorkerIcon color={st.color} seed={p.booking.user_id} size={84} />
                           </span>
                           <span className="mt-2 w-full truncate px-2 text-[18px] leading-tight font-bold text-ink">{p.person?.nickname || p.person?.name.split(" ")[0] || "พนักงาน"}</span>
                           <span className="w-full truncate px-2 text-[12px] text-muted">{p.person?.employee_code}{other ? ` · มาจาก ${p.person?.warehouse_code}` : ""}</span>
+                          {p.booking.duty && (
+                            <span className="mt-1 max-w-[95%] truncate rounded-full px-2.5 py-0.5 text-[13px] font-bold text-white" style={{ background: DUTY_BG }}>
+                              ⚑ {p.booking.duty}
+                            </span>
+                          )}
                           <span className="num mt-2 flex w-full flex-col py-1.5 leading-tight font-bold" style={{ background: col ?? "#eef1f6", color: col ? "#16204a" : "#5a6482" }}>
                             {pair ? (
                               <>

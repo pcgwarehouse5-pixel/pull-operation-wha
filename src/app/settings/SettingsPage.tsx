@@ -26,6 +26,7 @@ const CATEGORIES: { key: string; label: string; hint: string }[] = [
   { key: "pull_unit", label: "หน่วยนับปริมาณงาน", hint: "หน่วยของยอดงานและ Productivity ใน Pull Operation (ค่าในระบบ เช่น pallet ห้ามแก้หลังใช้งาน)" },
   { key: "pull_cancel_reason", label: "เหตุผลยกเลิกจอง (Pull)", hint: "ตัวเลือกตอนยกเลิกการจองคนในหน้าดึงคน" },
   { key: "pull_break_time", label: "เวลาพัก (Pull)", hint: "เวลาพักรอบแรกที่เลือกได้ในหน้าผังตำแหน่งพนักงาน (รหัส = เวลา HH:MM เช่น 12:00) แยกผลัดเช้า/ดึก พร้อมเวลาพักรอบ 2 ที่คู่กัน" },
+  { key: "pull_duty", label: "งานพิเศษ (Pull)", hint: "งานพิเศษที่หัวหน้ามอบหมายในหน้าผังตำแหน่ง เช่น เปลี่ยน CT 4งา (ชื่อที่ตั้ง = ป้ายที่ขึ้นใต้ชื่อพนักงาน)" },
   { key: "kpi_category", label: "หัวข้อ KPI", hint: "หัวข้อประเมินรายเดือน" },
   { key: "subcontractor_company", label: "บริษัทรับเหมา", hint: "บริษัทต้นสังกัดของแรงงานรับเหมา" },
 ];

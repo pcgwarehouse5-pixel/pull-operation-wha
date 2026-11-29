@@ -1078,7 +1078,10 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     const W = el.clientWidth, H = el.clientHeight;
     if (!W || !H) return null;
     placeLabels();
-    const scale = Math.min(4, Math.max(2, 1800 / W));
+    /* คมชัดสำหรับวางบอร์ด (ผู้ใช้ขอ 28 พ.ย. 2569): กว้างราว 3,600 px · ไม่เกินขีดจำกัดการ์ดจอของเครื่อง */
+    const gl = renderer.getContext();
+    const maxPx = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, 8192);
+    const scale = Math.max(1, Math.min(5, Math.max(3, 3600 / W), maxPx / Math.max(W, H)));
     const out = document.createElement("canvas"), m = out.getContext("2d")!;
     /* จัดรายการตำแหน่งเป็นแถว (ตัดบรรทัดตามความกว้าง) */
     m.font = `600 22px ${FONT}`;
@@ -1098,7 +1101,10 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     m.fillRect(0, 0, W, headH + H + footH);
     m.textBaseline = "middle";
     m.fillStyle = "#1b2a5c";
-    m.font = `700 30px ${FONT}`;
+    /* หัวภาพยาวเกินความกว้าง → ย่อตัวอักษรให้พอดี (ไม่ให้ข้อความถูกตัด) */
+    let tpx = 30;
+    m.font = `700 ${tpx}px ${FONT}`;
+    while (tpx > 16 && m.measureText(shot.title).width > W - 28) m.font = `700 ${--tpx}px ${FONT}`;
     m.fillText(shot.title, 14, 16 + 18);
     m.font = `600 22px ${FONT}`;
     rows.forEach((row, i) => {

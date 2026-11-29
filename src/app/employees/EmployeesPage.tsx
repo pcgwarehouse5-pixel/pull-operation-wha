@@ -12,6 +12,8 @@ import { downloadCsv } from "@/lib/csv";
 import { labelOf, useOptions } from "@/lib/useOptions";
 import { fullName, isGlobal, isManager, type Employee } from "@/lib/types";
 import { MISSING_KEYS, MISSING_LABEL, missingFields, type MissingKey } from "@/lib/employee-check";
+import { ResignDialog } from "@/components/ResignDialog";
+import { thaiDate } from "@/lib/format";
 
 const PAGE = 100;
 
@@ -31,7 +33,10 @@ export default function EmployeesPage() {
   const [wh, setWh] = useState("");
   const [pos, setPos] = useState("");
   const [type, setType] = useState("");
-  const [status, setStatus] = useState<"active" | "resigned" | "">("active");
+  // ค่าเริ่มต้น: ทุกสถานะ · คนลาออกรวมกันอยู่ท้ายรายการ
+  const [status, setStatus] = useState<"active" | "resigned" | "">("");
+  const [resignOf, setResignOf] = useState<Employee | null>(null);
+  const [msg, setMsg] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const opts = useOptions(["employment_type"]);
   const canEdit = isManager(me.role);
@@ -76,7 +81,16 @@ export default function EmployeesPage() {
     if (gap === "any" && g.length === 0) return false;
     if (gap && gap !== "any" && !g.includes(gap)) return false;
     return true;
-  });
+  }).sort((a, b) =>
+    // ทำงานอยู่ก่อน (ตามรหัส) · ลาออกท้ายสุด (ลาออกล่าสุดก่อน)
+    a.status === b.status
+      ? a.status === "resigned"
+        ? (b.resigned_date ?? "").localeCompare(a.resigned_date ?? "") || a.employee_code.localeCompare(b.employee_code)
+        : a.employee_code.localeCompare(b.employee_code)
+      : a.status === "active" ? -1 : 1,
+  );
+  const resignedShown = shown.filter((r) => r.status !== "active").length;
+  const firstResigned = shown.findIndex((r) => r.status !== "active");
 
   const activeShown = shown.filter((r) => r.status === "active");
   const incompleteActive = (rows ?? []).filter((r) => r.status === "active" && (gaps.get(r.id)?.length ?? 0) > 0 && (!wh || r.warehouse_id === wh)).length;
@@ -127,6 +141,18 @@ export default function EmployeesPage() {
       </PageHelper>
 
       {err && <div className="mb-3"><Alert tone="error">{err}</Alert></div>}
+      {msg && <div className="mb-3"><Alert tone="success">{msg}</Alert></div>}
+      {resignOf && (
+        <ResignDialog
+          emp={resignOf}
+          demo={!!demo}
+          onClose={() => setResignOf(null)}
+          onDone={async () => {
+            setMsg(`บันทึกลาออก ${fullName(resignOf)} แล้ว · ล็อกอินไม่ได้แล้ว ประวัติยังอยู่ครบ · ย้ายไปอยู่ท้ายรายการ`);
+            await load();
+          }}
+        />
+      )}
 
       <Card className="mb-3">
         <label className="relative block">
@@ -142,9 +168,9 @@ export default function EmployeesPage() {
             ))}
           </select>
           <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="สถานะ">
+            <option value="">ทุกสถานะ (ลาออกอยู่ท้าย)</option>
             <option value="active">ทำงานอยู่</option>
             <option value="resigned">ลาออก</option>
-            <option value="">ทุกสถานะ</option>
           </select>
           <select className={inputCls} value={pos} onChange={(e) => setPos(e.target.value)} aria-label="ตำแหน่ง">
             <option value="">ทุกตำแหน่ง</option>
@@ -174,6 +200,7 @@ export default function EmployeesPage() {
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span className="rounded-xl bg-brand px-3 py-1.5 text-[15px] font-semibold text-white">ทำงานอยู่ {activeShown.length.toLocaleString("th-TH")} คน</span>
+            {resignedShown > 0 && <span className="rounded-xl bg-[#fde8e8] px-3 py-1.5 text-[14px] font-semibold text-bad">ลาออก {resignedShown.toLocaleString("th-TH")} คน</span>}
             {byType.map(([t, n]) => (
               <span key={t} className="rounded-xl bg-white px-3 py-1.5 text-[14px] ring-1 ring-line">
                 {t ? labelOf(opts.employment_type, t) : "ไม่ระบุประเภท"} {n}
@@ -198,9 +225,16 @@ export default function EmployeesPage() {
             <Empty>ไม่พบพนักงานตามเงื่อนไข</Empty>
           ) : (
             <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
-              {shown.slice(0, limit).map((r) => (
-                <li key={r.id}>
-                  <Link href={`/employees/${r.id}`} className="flex items-center gap-3 rounded-2xl bg-white p-3.5 ring-1 ring-line hover:ring-brand/40">
+              {shown.slice(0, limit).flatMap((r, i) => [
+                ...(i === firstResigned && firstResigned > 0
+                  ? [
+                      <li key="resigned-head" className="mt-3 lg:col-span-2">
+                        <p className="border-t border-line pt-3 text-[15px] font-bold text-bad">พนักงานที่ลาออกแล้ว ({resignedShown.toLocaleString("th-TH")} คน) · ไม่แสดงในตารางกะ</p>
+                      </li>,
+                    ]
+                  : []),
+                <li key={r.id} className="flex items-stretch gap-2">
+                  <Link href={`/employees/${r.id}`} className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-3.5 ring-1 ring-line hover:ring-brand/40 ${r.status === "active" ? "bg-white" : "bg-[#f6f7fa] opacity-80"}`}>
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#eaf0fb] text-[15px] font-bold text-brand" aria-hidden="true">
                       {r.first_name_th.slice(0, 1)}
                     </span>
@@ -219,11 +253,21 @@ export default function EmployeesPage() {
                     </span>
                     <span className="flex flex-col items-end gap-1">
                       <Badge tone="blue">{whCode(r.warehouse_id)}</Badge>
-                      {r.status !== "active" && <Badge tone="red">ลาออก</Badge>}
+                      {r.status !== "active" && <Badge tone="red">ลาออก{r.resigned_date ? ` ${thaiDate(r.resigned_date)}` : ""}</Badge>}
                     </span>
                   </Link>
-                </li>
-              ))}
+                  {canEdit && r.status === "active" && (
+                    <button
+                      type="button"
+                      onClick={() => setResignOf(r)}
+                      className="shrink-0 rounded-2xl bg-white px-3 text-[14px] font-semibold text-bad ring-1 ring-line hover:bg-[#fff5f5]"
+                      aria-label={`บันทึกลาออก ${fullName(r)}`}
+                    >
+                      ลาออก
+                    </button>
+                  )}
+                </li>,
+              ])}
             </ul>
           )}
           {shown.length > limit && (

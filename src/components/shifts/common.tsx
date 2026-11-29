@@ -15,12 +15,16 @@ export type Emp = {
   nickname: string | null;
   position: string | null;
   status: "active" | "resigned";
+  resigned_date?: string | null;
   exclude_from_shift: boolean;
   warehouse_id: string | null;
   role?: string;
 };
 
-export const EMP_COLS = "id, employee_code, title, first_name_th, last_name_th, nickname, position, status, exclude_from_shift, warehouse_id, role";
+export const EMP_COLS = "id, employee_code, title, first_name_th, last_name_th, nickname, position, status, resigned_date, exclude_from_shift, warehouse_id, role";
+
+
+export { onRoster } from "@/lib/roster";
 
 /** อยู่ในตารางกะหัวหน้าคลังไหม (ตรงกับ public.is_lead ในฐานข้อมูล) */
 export const isLeadEmp = (e: Pick<Emp, "position" | "role">, leadPositions: string[]) =>

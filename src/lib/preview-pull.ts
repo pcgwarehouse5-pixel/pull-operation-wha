@@ -359,3 +359,10 @@ export function previewSetPullBreak(id: string, time: string | null) {
   s.bookings = s.bookings.map((b) => (b.id === id ? { ...b, break_time: time ? `${time}:00` : null } : b));
   save();
 }
+
+export function previewSetPullDuty(ids: string[], duty: string | null) {
+  const s = store();
+  const set = new Set(ids);
+  s.bookings = s.bookings.map((b) => (set.has(b.id) ? { ...b, duty } : b));
+  save();
+}

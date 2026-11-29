@@ -6,7 +6,7 @@ import { PageHelper } from "@/components/Puinun";
 import { useApp } from "@/components/AuthProvider";
 import { Alert, Badge, Button, Card, Empty, Loading, Modal, inputCls } from "@/components/ui";
 import { Icon } from "@/components/Icon";
-import { DayColorLegend, EMP_COLS, empName, isLeadEmp, ShiftChip, ShiftMarkText, type Emp, type Holiday } from "@/components/shifts/common";
+import { DayColorLegend, EMP_COLS, empName, isLeadEmp, onRoster, ShiftChip, ShiftMarkText, type Emp, type Holiday } from "@/components/shifts/common";
 import { ShiftTools, type ToolKey } from "@/components/shifts/ShiftTools";
 import { ExcelGrid, GridHelp, type Group } from "@/components/shifts/ExcelGrid";
 import { errText, fetchAll, sb } from "@/lib/supabase";
@@ -327,14 +327,14 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
     () =>
       (emps ?? [])
         .filter((e) => isLeadEmp(e, leadPositions) === lead)
-        .filter((e) => (e.status === "active" && !e.exclude_from_shift) || base[e.id])
+        .filter((e) => onRoster(e, viewDates[viewDates.length - 1], !!base[e.id]))
         .sort(
           (a, b) =>
             (posOrder.get(a.position ?? "") ?? 999) - (posOrder.get(b.position ?? "") ?? 999) ||
             (a.position ?? "").localeCompare(b.position ?? "", "th") ||
             a.employee_code.localeCompare(b.employee_code),
         ),
-    [emps, base, posOrder, leadPositions, lead],
+    [emps, base, posOrder, leadPositions, lead, viewDates],
   );
   const positions = useMemo(() => [...new Set(roster.map((e) => e.position ?? ""))].filter(Boolean), [roster]);
   const shown = useMemo(() => {

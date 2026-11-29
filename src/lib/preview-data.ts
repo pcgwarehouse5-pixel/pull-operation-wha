@@ -49,6 +49,7 @@ export const PREVIEW_EXTRA_OPTIONS: DropdownOption[] = [
   { id: "bt2", category: "pull_break_time", value: "13:00", label: "พัก 13:00", sort_order: 3, extra: { shift: "morning", second: "17:30", second_note: "ก่อนเริ่ม OT" }, is_active: true },
   { id: "bt3", category: "pull_break_time", value: "23:30", label: "พัก 23:30", sort_order: 11, extra: { shift: "night", second: "02:00" }, is_active: true },
   { id: "bt4", category: "pull_break_time", value: "00:00", label: "พัก 00:00", sort_order: 12, extra: { shift: "night", second: "03:00" }, is_active: true },
+  { id: "du0", category: "pull_duty", value: "CT4_FORK", label: "เปลี่ยน CT 4งา", sort_order: 1, extra: {}, is_active: true },
   { id: "bt5", category: "pull_break_time", value: "00:30", label: "พัก 00:30", sort_order: 13, extra: { shift: "night", second: "04:00" }, is_active: true },
   { id: "cr0", category: "pull_cancel_reason", value: "r0", label: "งานลดลง", sort_order: 1, extra: {}, is_active: true },
   { id: "cr1", category: "pull_cancel_reason", value: "r1", label: "เปลี่ยนแผนกำลังคน", sort_order: 2, extra: {}, is_active: true },

@@ -185,7 +185,7 @@ export function Warehouse3D({ mapKey, people = [], editable = false, onMove, onT
             )}
             {shot && people.length > 0 && state === "ready" && (
               <button type="button" className={`${btn(false)} !bg-[#e8f6ee] !ring-[#1e8e5a]`} onClick={saveImage} disabled={saving}>
-                {saving ? "กำลังบันทึก…" : "📷 บันทึกภาพ"}
+                {saving ? "กำลังสร้างภาพ…" : "📷 แคปภาพ (คมชัด)"}
               </button>
             )}
           </div>
