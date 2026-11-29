@@ -10,6 +10,7 @@ import { NotificationBell } from "./NotificationBell";
 import { AnnouncementPopup } from "./announcements/AnnouncementPopup";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { LogoMark } from "./LogoMark";
+import { SheetGroups, SidebarGroups } from "./NavGroups";
 import { ROLE_RANK, fullName, type AppRole } from "@/lib/types";
 import { activeKey, bottomKeys, navFor, type NavItem } from "@/lib/nav";
 import { useI18n } from "@/i18n";
@@ -101,28 +102,7 @@ export function AppShell({
           </Link>
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label={t("common.menu")}>
-          {groups.map((g) => (
-            <div key={g.id} className="mb-5">
-              <p className="mb-1.5 px-3 text-[13px] font-semibold text-white/55">{t(`nav.group.${g.id}` as MsgKey)}</p>
-              <ul className="space-y-0.5">
-                {g.items.map((i) => {
-                  const on = active === i.key;
-                  return (
-                    <li key={i.key}>
-                      <Link
-                        href={i.href}
-                        aria-current={on ? "page" : undefined}
-                        className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition ${on ? "bg-white font-semibold text-brand" : "text-white/85 hover:bg-white/10"}`}
-                      >
-                        <Icon name={i.icon} size={20} className={on ? "text-brand" : "text-white/65"} />
-                        {label(i)}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+          <SidebarGroups groups={groups} active={active} title={(id) => t(`nav.group.${id}` as MsgKey)} label={label} />
         </nav>
         <div className="flex items-center gap-3 border-t border-white/10 px-4 py-3 pr-5">
           <div className="min-w-0 flex-1 leading-tight">
@@ -227,28 +207,7 @@ export function AppShell({
               <Piping />
             </div>
             <div className="space-y-4 px-4 pt-4">
-              {groups.map((g) => (
-                <section key={g.id}>
-                  <h2 className="mb-2 px-1 text-sm font-bold text-muted">{t(`nav.group.${g.id}` as MsgKey)}</h2>
-                  <ul className="grid grid-cols-2 gap-2">
-                    {g.items.map((i) => (
-                      <li key={i.key}>
-                        <Link
-                          href={i.href}
-                          onClick={() => setMenuOpen(false)}
-                          className={`flex h-full min-h-[92px] flex-col gap-1 rounded-[18px] bg-white p-3 ring-1 ${active === i.key ? "ring-2 ring-brand" : "ring-line"}`}
-                        >
-                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky text-brand">
-                            <Icon name={i.icon} size={20} />
-                          </span>
-                          <span className="leading-tight font-semibold text-ink">{label(i)}</span>
-                          <span className="text-[12px] leading-snug text-muted">{desc(i)}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
+              <SheetGroups groups={groups} active={active} title={(id) => t(`nav.group.${id}` as MsgKey)} label={label} desc={desc} onPick={() => setMenuOpen(false)} />
               <button onClick={signOut} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white font-semibold text-bad ring-1 ring-line">
                 <Icon name="logout" size={20} /> {t("common.logout")}
               </button>
