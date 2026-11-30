@@ -4,14 +4,14 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../AuthProvider";
 import { Badge, Card } from "../ui";
-import { sb } from "@/lib/supabase";
+import { otOf } from "@/lib/my-data";
 import { monthDates, todayIso } from "@/lib/shifts";
 import { APPROVAL, fmtHours, otBuckets, rateLabel, type OtRow } from "@/lib/ot";
 import { useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
 
 export function MyOt({ ym }: { ym: string }) {
-  const { profile: me, demo } = useApp();
+  const { profile: me, demo, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const [rows, setRows] = useState<OtRow[] | null>(null);
 
@@ -25,13 +25,11 @@ export function MyOt({ ym }: { ym: string }) {
     }
     if (dates[0] > to) return setRows([]);
     let live = true;
-    sb()
-      .rpc("my_ot", { p_from: dates[0], p_to: to })
-      .then(({ data }) => live && setRows((data ?? []) as OtRow[]));
+    otOf(viewAs, dates[0], to).then(({ data }) => live && setRows((data ?? []) as OtRow[]));
     return () => {
       live = false;
     };
-  }, [ym, demo, me.id]);
+  }, [ym, demo, me.id, viewAs]);
 
   if (!rows || !rows.length) return null;
   const approved = otBuckets(rows.filter((r) => r.approval === "approved"));

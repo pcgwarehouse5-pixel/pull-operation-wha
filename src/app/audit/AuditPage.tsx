@@ -69,7 +69,7 @@ function subject(l: AuditLog): string {
 }
 
 export default function AuditPage() {
-  const { demo } = useApp();
+  const { demo, scope } = useApp();
   const [rows, setRows] = useState<AuditLog[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [action, setAction] = useState("");
@@ -86,6 +86,8 @@ export default function AuditPage() {
       try {
         let q = sb().from("audit_logs").select("*").order("created_at", { ascending: false }).range(offset, offset + PAGE - 1);
         if (action) q = q.eq("action", action);
+        // ดูทีละหน่วยงาน: รายการส่วนกลาง (ไม่ระบุคลัง) อยู่กับหน่วยงานหลัก
+        if (scope) q = scope.noWarehouse ? q.or(`warehouse_id.is.null,warehouse_id.in.(${scope.ids.join(",")})`) : q.in("warehouse_id", scope.ids);
         const { data, error } = await q;
         if (error) throw error;
         const got = (data ?? []) as AuditLog[];
@@ -100,7 +102,7 @@ export default function AuditPage() {
         setErr(errText(e));
       }
     },
-    [action, demo],
+    [action, demo, scope],
   );
 
   useEffect(() => {

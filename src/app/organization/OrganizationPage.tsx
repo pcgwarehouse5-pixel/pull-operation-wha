@@ -6,6 +6,7 @@ import { useApp } from "@/components/AuthProvider";
 import { Alert, Button, Card, Loading, inputCls } from "@/components/ui";
 import { PageHelper } from "@/components/Puinun";
 import { errText, fetchAll, sb } from "@/lib/supabase";
+import { inScope } from "@/lib/view-scope";
 import { useOptions } from "@/lib/useOptions";
 import { isGlobal, isManager, type HeadcountBudget } from "@/lib/types";
 
@@ -13,7 +14,7 @@ type Person = { position: string | null; warehouse_id: string | null; status: st
 type OrgNode = { label: string; positions?: string[]; children?: OrgNode[] };
 
 export default function OrganizationPage() {
-  const { profile: me, warehouses, myWarehouseIds, demo } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, scope, demo } = useApp();
   const opts = useOptions(["position", "position_group", "org_hierarchy"]);
   const visible = isGlobal(me.role) ? warehouses : warehouses.filter((w) => myWarehouseIds.includes(w.id));
   const [wh, setWh] = useState(isGlobal(me.role) ? "" : (visible[0]?.id ?? ""));
@@ -26,8 +27,8 @@ export default function OrganizationPage() {
 
   const load = useCallback(async () => {
     if (demo) {
-      setPeople(demo.previewEmployees());
-      setBudgets(demo.PREVIEW_BUDGETS);
+      setPeople(demo.previewEmployees().filter((p) => inScope(scope, p.warehouse_id)));
+      setBudgets(demo.PREVIEW_BUDGETS.filter((b) => inScope(scope, b.warehouse_id)));
       return;
     }
     try {
@@ -35,12 +36,12 @@ export default function OrganizationPage() {
         fetchAll<Person>((f, t) => sb().from("profiles").select("position, warehouse_id, status, show_in_org_chart").range(f, t)),
         fetchAll<HeadcountBudget>((f, t) => sb().from("headcount_budgets").select("*").range(f, t)),
       ]);
-      setPeople(ps);
-      setBudgets(bs);
+      setPeople(ps.filter((p) => inScope(scope, p.warehouse_id)));
+      setBudgets(bs.filter((b) => inScope(scope, b.warehouse_id)));
     } catch (e) {
       setMsg({ tone: "error", text: errText(e) });
     }
-  }, [demo]);
+  }, [demo, scope]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า

@@ -13,7 +13,7 @@ import type { MyPos, ShiftTime } from "@/lib/my-position";
 type Raw = { id: string; work_date: string; shift: "morning" | "night"; skill_name: string; to_warehouse_id: string; break_time: string | null };
 
 export function useMyPositions(days = 7) {
-  const { profile: me, demo, warehouses } = useApp();
+  const { profile: me, demo, warehouses, viewAs } = useApp();
   const [rows, setRows] = useState<MyPos[] | null>(null);
   const [shifts, setShifts] = useState<Record<string, ShiftTime>>({});
   const [err, setErr] = useState("");
@@ -43,7 +43,7 @@ export function useMyPositions(days = 7) {
           .gte("work_date", from)
           .lte("work_date", to)
           .order("work_date"),
-        loadMyAttendance(from, to),
+        loadMyAttendance(from, to, viewAs),
       ]);
       if (!live) return;
       if (b.error) {
@@ -66,7 +66,7 @@ export function useMyPositions(days = 7) {
     return () => {
       live = false;
     };
-  }, [demo, me.id, me.warehouse_id, warehouses, days, tick]);
+  }, [demo, me.id, me.warehouse_id, warehouses, days, tick, viewAs]);
 
   return { rows, shifts, err, reload };
 }

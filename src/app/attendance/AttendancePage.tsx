@@ -12,6 +12,7 @@ import { MyOt } from "@/components/attendance/MyOt";
 import { FirstTimeLocation, LocationHelp } from "@/components/attendance/LocationHelp";
 import { problemFromCode, type GeoProblem } from "@/lib/geo-help";
 import { sb } from "@/lib/supabase";
+import { attendanceOf } from "@/lib/my-data";
 import { addMonths, currentMonth, monthDates, todayIso } from "@/lib/shifts";
 import { CORRECTION_STATUS, STATUS, distanceM, hhmm, type AttendanceRow, type Correction } from "@/lib/attendance";
 import { localizeError, useI18n, type T } from "@/i18n";
@@ -51,7 +52,7 @@ function useClock() {
 }
 
 export default function AttendancePage({ openFix = false }: { openFix?: boolean }) {
-  const { profile: me, warehouses, myWarehouseIds, demo } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, demo, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const shiftDefs = useShiftDefs();
   const clock = useClock();
@@ -95,7 +96,7 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
     }
     try {
       const [a, p, c] = await Promise.all([
-        dates[0] <= today ? sb().rpc("my_attendance", { p_from: dates[0], p_to: to }) : Promise.resolve({ data: [], error: null }),
+        dates[0] <= today ? attendanceOf(viewAs, dates[0], to) : Promise.resolve({ data: [], error: null }),
         sb().from("attendance_punches").select("kind, punched_at, work_date").eq("user_id", me.id).order("punched_at", { ascending: false }).limit(6),
         sb().from("attendance_corrections").select("*").eq("user_id", me.id).order("created_at", { ascending: false }).limit(10),
       ]);
@@ -108,7 +109,7 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
       setRows([]);
       setMsg({ tone: "error", text: localizeError((e as Error).message ?? String(e), t) });
     }
-  }, [ym, today, demo, me.id, t]);
+  }, [ym, today, demo, me.id, t, viewAs]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า/เปลี่ยนเดือน
@@ -203,7 +204,8 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
     load();
   }
 
-  const busy = phase !== "idle";
+  const locked = !!viewAs; // ดูในมุมมองพนักงาน: อ่านอย่างเดียว
+  const busy = phase !== "idle" || locked;
   const pose: Pose = msg?.tone === "success" ? "happy" : msg?.tone === "error" ? "oops" : "run";
   const st = (s: AttendanceRow["status"]) => t(`status.${s}` as MsgKey);
 
@@ -253,7 +255,8 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
           <button
             type="button"
             onClick={() => setFix(openIn?.work_date ?? today)}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[16px] font-bold text-brand ring-2 ring-[#c9d6f2] hover:bg-sky"
+            disabled={locked}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[16px] font-bold text-brand ring-2 ring-[#c9d6f2] hover:bg-sky disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Icon name="clock" size={20} /> {t("att.forgot")}
           </button>
@@ -312,7 +315,7 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
                     <p className="font-semibold">{t("att.fixLine", { day: fmt.day(c.work_date), in: hhmm(c.check_in), out: hhmm(c.check_out) })}</p>
                     <p className="truncate text-[13px] text-muted">{c.reason}</p>
                   </div>
-                  <Button size="sm" variant="ghost" onClick={() => cancelCorrection(c.id)}>{t("att.cancelFix")}</Button>
+                  <Button size="sm" variant="ghost" disabled={locked} onClick={() => cancelCorrection(c.id)}>{t("att.cancelFix")}</Button>
                 </li>
               ))}
           </ul>
@@ -359,7 +362,7 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
                 </div>
                 {fixable && (
                   <div className="mt-2 text-right">
-                    <Button size="sm" variant="secondary" onClick={() => setFix(r.work_date)}>{t("att.requestFix")}</Button>
+                    <Button size="sm" variant="secondary" disabled={locked} onClick={() => setFix(r.work_date)}>{t("att.requestFix")}</Button>
                   </div>
                 )}
               </li>
@@ -368,7 +371,7 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
         </ul>
       )}
       <div className="mt-3 text-center">
-        <Button variant="ghost" size="sm" onClick={() => setFix(today)}>{t("att.requestFixOther")}</Button>
+        <Button variant="ghost" size="sm" disabled={locked} onClick={() => setFix(today)}>{t("att.requestFixOther")}</Button>
       </div>
       <MyOt ym={ym} />
       {corrs.some((c) => c.status !== "pending") && (

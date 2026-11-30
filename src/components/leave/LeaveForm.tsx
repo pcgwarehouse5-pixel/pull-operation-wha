@@ -16,7 +16,7 @@ const MAX_FILE = 5 * 1024 * 1024;
 const FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; who?: string; onClose: () => void; onDone: (text: string) => void }) {
-  const { profile: me, demo } = useApp();
+  const { profile: me, demo, viewAs } = useApp();
   const { t } = useI18n();
   const opts = useOptions(["leave_type"]);
   const types = (demo ? demo.PREVIEW_LEAVE_TYPES : (opts.leave_type ?? [])).filter((o) => o.is_active);
@@ -193,7 +193,7 @@ export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; w
       </div>
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
-        <Button className="flex-1" onClick={submit} disabled={busy}>{busy ? t("lf.sending") : t("lf.send")}</Button>
+        <Button className="flex-1" onClick={submit} disabled={busy || !!viewAs}>{busy ? t("lf.sending") : t("lf.send")}</Button>
       </div>
     </Modal>
   );

@@ -16,7 +16,7 @@ import type { MsgKey } from "@/i18n/th";
 import { PhotoField } from "@/components/PhotoField";
 
 export default function ProfilePage() {
-  const { profile, warehouses, reload, preview, signOut } = useApp();
+  const { profile, warehouses, reload, preview, signOut, viewAs } = useApp();
   const { t } = useI18n();
   const [nickname, setNickname] = useState(profile.nickname ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
@@ -76,7 +76,7 @@ export default function ProfilePage() {
       </Card>
 
       <div className="mb-4">
-        <PhotoField userId={profile.id} path={profile.avatar_url ?? null} name={profile.nickname || profile.first_name_th} self demo={!!preview} onChange={() => void reload()} />
+        <PhotoField userId={profile.id} path={profile.avatar_url ?? null} name={profile.nickname || profile.first_name_th} self readOnly={!!viewAs} demo={!!preview} onChange={() => void reload()} />
       </div>
 
       <Card className="mb-4">
@@ -103,7 +103,7 @@ export default function ProfilePage() {
             <input className={inputCls} value={lineId} onChange={(e) => setLineId(e.target.value)} maxLength={50} autoCapitalize="none" />
           </Field>
           {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
-          <Button type="submit" className="w-full sm:w-auto" disabled={busy}>
+          <Button type="submit" className="w-full sm:w-auto" disabled={busy || !!viewAs}>
             {busy ? t("common.saving") : t("common.save")}
           </Button>
         </form>

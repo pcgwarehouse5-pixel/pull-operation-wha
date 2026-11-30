@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { VIEW_ONLY_TEXT, guardedFetch, isViewOnly } from "./view-only";
 
 let client: SupabaseClient | null = null;
 
@@ -10,7 +11,7 @@ export function sb(): SupabaseClient {
     if (!url || !key) {
       throw new Error("ยังไม่ได้ตั้งค่า NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY");
     }
-    client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
+    client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: guardedFetch } });
   }
   return client;
 }
@@ -50,6 +51,7 @@ export function errText(e: unknown): string {
 
 // เรียก API ฝั่งเซิร์ฟเวอร์ของแอปพร้อมยืนยันตัวตน
 export async function api<T = { ok: true }>(path: string, method: string, body: unknown): Promise<T> {
+  if (isViewOnly()) throw new Error(VIEW_ONLY_TEXT); // ดูในมุมมองพนักงาน: ไม่เรียก API ฝั่งเซิร์ฟเวอร์เลย
   const { data } = await sb().auth.getSession();
   const res = await fetch(path, {
     method,

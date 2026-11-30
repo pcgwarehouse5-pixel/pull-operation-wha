@@ -20,7 +20,7 @@ import { shiftText, useShiftDefs } from "@/lib/useShiftDefs";
 import type { MsgKey } from "@/i18n/th";
 
 export default function HomePage() {
-  const { profile, warehouses, myWarehouseIds, demo, modules } = useApp();
+  const { profile, warehouses, myWarehouseIds, demo, modules, scope, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const shiftDefs = useShiftDefs();
   const today = todayIso();
@@ -41,17 +41,19 @@ export default function HomePage() {
     let live = true;
     // ช่วงเดียวกับการ์ดตำแหน่งงานบนหน้านี้ จึงใช้คำขอเดียวกัน
     if (timekeep)
-      loadMyAttendance(addDays(today, -1), addDays(today, 1)).then(({ data }) => live && setRow((data ?? []).find((r) => r.work_date === today) ?? null));
+      loadMyAttendance(addDays(today, -1), addDays(today, 1), viewAs).then(({ data }) => live && setRow((data ?? []).find((r) => r.work_date === today) ?? null));
     if (boss) {
+      // ดูทีละหน่วยงาน: นับเฉพาะคนของคลังในมุมมองนี้
+      const cols = scope ? "id, profiles!inner(warehouse_id)" : "id";
       Promise.all([
-        sb().from("leave_requests").select("id", { count: "exact", head: true }).in("status", ["pending", "cancel_requested"]).neq("user_id", profile.id),
-        sb().from("attendance_corrections").select("id", { count: "exact", head: true }).eq("status", "pending").neq("user_id", profile.id),
-      ]).then(([l, c]) => live && setPending({ leave: l.count ?? 0, fix: c.count ?? 0 }));
+        sb().from("leave_requests").select(cols, { count: "exact", head: true }).in("status", ["pending", "cancel_requested"]).neq("user_id", profile.id),
+        sb().from("attendance_corrections").select(cols, { count: "exact", head: true }).eq("status", "pending").neq("user_id", profile.id),
+      ].map((q) => (scope ? q.in("profiles.warehouse_id", scope.ids) : q))).then(([l, c]) => live && setPending({ leave: l.count ?? 0, fix: c.count ?? 0 }));
     }
     return () => {
       live = false;
     };
-  }, [demo, today, profile.id, boss, timekeep]);
+  }, [demo, today, profile.id, boss, timekeep, scope, viewAs]);
 
   const clockedIn = !!row?.first_in && !row?.last_out;
   const name = profile.nickname || profile.first_name_th;

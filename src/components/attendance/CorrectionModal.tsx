@@ -17,7 +17,7 @@ export function CorrectionModal({
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
-  const { demo } = useApp();
+  const { demo, viewAs } = useApp();
   const { t } = useI18n();
   const [d, setD] = useState(date);
   const [tin, setTin] = useState("");
@@ -60,7 +60,7 @@ export function CorrectionModal({
       </div>
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
-        <Button className="flex-1" onClick={send} disabled={busy}>{busy ? t("fix.sending") : t("fix.send")}</Button>
+        <Button className="flex-1" onClick={send} disabled={busy || !!viewAs}>{busy ? t("fix.sending") : t("fix.send")}</Button>
       </div>
     </Modal>
   );

@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Card, Empty, Field, Loading, Modal, inputCls } fr
 import { PageHelper } from "@/components/Puinun";
 import { Icon } from "@/components/Icon";
 import { api, errText, fetchAll, sb } from "@/lib/supabase";
+import { inScope } from "@/lib/view-scope";
 import { ROLES, ROLE_LABEL, ROLE_RANK, assignableRoles, fullName, isGlobal, type AppRole, type Profile, type Warehouse } from "@/lib/types";
 
 type Row = Profile & { extra: string[] };
@@ -24,7 +25,7 @@ const ROLE_TONE: Record<AppRole, "slate" | "blue" | "green" | "amber" | "red"> =
 };
 
 export default function UsersPage() {
-  const { profile: me, warehouses, myWarehouseIds, preview, demo } = useApp();
+  const { profile: me, warehouses, allWarehouses, myWarehouseIds, scope, preview, demo } = useApp();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
@@ -38,8 +39,9 @@ export default function UsersPage() {
 
   // คลังที่ฉันจัดการได้ (ตรงกับ can_manage_warehouse ในฐานข้อมูล)
   const manageable = useMemo(
-    () => (isGlobal(me.role) ? warehouses : warehouses.filter((w) => myWarehouseIds.includes(w.id))),
-    [me.role, warehouses, myWarehouseIds],
+    // ใช้ทุกคลังเสมอ: ฟอร์มสิทธิ์บันทึก "คลังเพิ่มเติม" ทั้งชุด ถ้ากรองตามมุมมอง คลังของอีกหน่วยงานจะหาย
+    () => (isGlobal(me.role) ? allWarehouses : allWarehouses.filter((w) => myWarehouseIds.includes(w.id))),
+    [me.role, allWarehouses, myWarehouseIds],
   );
   const canManage = useCallback(
     (t: Row) =>
@@ -51,7 +53,7 @@ export default function UsersPage() {
 
   const load = useCallback(async () => {
     if (demo) {
-      setRows(demo.PREVIEW_USERS.map((p) => ({ ...p, extra: [] })));
+      setRows(demo.PREVIEW_USERS.filter((p) => inScope(scope, p.warehouse_id)).map((p) => ({ ...p, extra: [] })));
       return;
     }
     try {
@@ -59,18 +61,19 @@ export default function UsersPage() {
         fetchAll<Profile>((from, to) => sb().from("profiles").select("*").order("employee_code").range(from, to)),
         fetchAll<{ user_id: string; warehouse_id: string }>((from, to) => sb().from("user_warehouses").select("user_id, warehouse_id").range(from, to)),
       ]);
-      setRows(ps.map((p) => ({ ...p, extra: uw.filter((x) => x.user_id === p.id).map((x) => x.warehouse_id) })));
+      const all = ps.map((p) => ({ ...p, extra: uw.filter((x) => x.user_id === p.id).map((x) => x.warehouse_id) }));
+      setRows(all.filter((r) => inScope(scope, r.warehouse_id) || r.extra.some((x) => inScope(scope, x))));
     } catch (e) {
       setErr(errText(e));
     }
-  }, [demo]);
+  }, [demo, scope]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า
     load();
   }, [load]);
 
-  const whCode = (id: string | null) => warehouses.find((w) => w.id === id)?.code ?? "-";
+  const whCode = (id: string | null) => allWarehouses.find((w) => w.id === id)?.code ?? "-";
   const shown = (rows ?? []).filter((r) => {
     const s = q.trim().toLowerCase();
     if (s && !`${r.employee_code} ${r.first_name_th} ${r.last_name_th ?? ""} ${r.nickname ?? ""}`.toLowerCase().includes(s)) return false;

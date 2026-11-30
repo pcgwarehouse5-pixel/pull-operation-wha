@@ -22,12 +22,13 @@ const ICON: Record<string, IconName> = {
 const KINDS = new Set(Object.keys(ICON));
 
 export default function NotificationsPage() {
-  const { profile: me, demo } = useApp();
+  const { profile: me, demo, viewAs } = useApp();
   const { t, fmt, locale } = useI18n();
   const [rows, setRows] = useState<Note[] | null>(null);
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
+    if (viewAs) return setRows([]); // แจ้งเตือนเห็นได้เฉพาะเจ้าตัว
     if (demo) return setRows(demo.PREVIEW_NOTIFICATIONS);
     const { data, error } = await sb().from("notifications").select("*").eq("user_id", me.id).order("created_at", { ascending: false }).limit(100);
     if (error) setErr(localizeError(error.message, t));
@@ -36,7 +37,7 @@ export default function NotificationsPage() {
       await sb().rpc("mark_notifications_read", { p_ids: null });
       window.dispatchEvent(new Event("wha-notifications-read"));
     }
-  }, [demo, me.id, t]);
+  }, [demo, me.id, t, viewAs]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า
@@ -55,7 +56,7 @@ export default function NotificationsPage() {
       {!rows ? (
         <Loading />
       ) : !rows.length ? (
-        <Empty pose="happy">{t("nt.empty")}</Empty>
+        <Empty pose="happy">{viewAs ? "แจ้งเตือนเห็นได้เฉพาะเจ้าของบัญชี ไม่แสดงในมุมมองนี้" : t("nt.empty")}</Empty>
       ) : (
         <ul className="overflow-hidden rounded-[20px] bg-white ring-1 ring-line">
           {rows.map((n) => {

@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { errText, sb } from "@/lib/supabase";
-import type { AppRole, Profile, Unit, UnitModule, Warehouse } from "@/lib/types";
+import { isGlobal, type AppRole, type Profile, type Unit, type UnitModule, type Warehouse } from "@/lib/types";
+import { setViewOnly } from "@/lib/view-only";
+import { applyView, canViewAs, type ViewAs, type ViewScope } from "@/lib/view-scope";
 import { loadPreviewData, previewRole, previewUnit, type PreviewData } from "@/lib/preview";
 import { Alert, Button, Loading } from "./ui";
 
@@ -15,6 +17,15 @@ type AppCtx = {
   myWarehouseIds: string[]; // คลังหลัก + คลังเพิ่มเติมของฉัน
   units: Unit[]; // หน่วยงานที่ฉันเห็น (ผู้ดูแลระบบสูงสุดเห็นทุกหน่วยงาน)
   modules: UnitModule[]; // เมนูเสริมที่หน่วยงานของฉันใช้ได้ เช่น "pull"
+  // มุมมองของผู้ดูแลระบบสูงสุด (คนอื่นไม่มีผล)
+  canSwitchView: boolean;
+  allUnits: Unit[]; // ทุกหน่วยงาน ไม่กรองตามมุมมอง
+  allWarehouses: Warehouse[]; // ทุกคลัง ไม่กรองตามมุมมอง (ใช้กับฟอร์มที่บันทึกทั้งชุด กันค่าของอีกหน่วยงานหาย)
+  viewUnit: Unit | null; // หน่วยงานที่เลือกดู (null = ทุกหน่วยงาน)
+  viewAs: ViewAs | null; // กำลังดูในมุมมองของพนักงานคนนี้ (อ่านอย่างเดียว)
+  scope: ViewScope; // คลังที่แสดงในรายการรวม (null = ไม่กรอง)
+  setViewUnit: (id: string | null) => void;
+  setViewAs: (userId: string | null) => Promise<void>;
   preview: boolean;
   demo: PreviewData | null; // ข้อมูลสมมติ (มีเฉพาะโหมดดูดีไซน์ตอนพัฒนา)
   reload: () => Promise<void>;
@@ -42,7 +53,43 @@ export function clearAuthStorage() {
 }
 const CHANGE_PASSWORD = "/change-password";
 
-type Loaded = { uid: string; profile: Profile | null; warehouses: Warehouse[]; myWarehouseIds: string[]; units: Unit[]; modules: UnitModule[] };
+// มุมมองที่เลือกไว้ (เฉพาะบัญชีนี้) · หน่วยงานจำในเครื่องนี้ / มุมมองพนักงานจำเฉพาะแท็บนี้ ปิดแท็บแล้วหาย
+const UNIT_KEY = "wha-view-unit";
+const AS_KEY = "wha-view-as";
+const local = () => localStorage;
+const perTab = () => sessionStorage;
+function readView(store: () => Storage, key: string, uid: string): string | null {
+  try {
+    const v = JSON.parse(store().getItem(key) ?? "null") as { uid?: string; id?: string } | null;
+    return v?.uid === uid && typeof v.id === "string" ? v.id : null;
+  } catch {
+    return null;
+  }
+}
+function saveView(store: () => Storage, key: string, uid: string, id: string | null) {
+  try {
+    if (id) store().setItem(key, JSON.stringify({ uid, id }));
+    else store().removeItem(key);
+  } catch {}
+}
+
+/** ข้อมูลของพนักงานที่จะดูในมุมมองของเขา (null = ไม่พบ หรือไม่อยู่ในหน่วยงานที่ดูได้) */
+async function fetchViewAs(id: string, unit: Unit | null, warehouses: Warehouse[]): Promise<ViewAs | null> {
+  const c = sb();
+  const [p, uw] = await Promise.all([
+    c.from("profiles").select("*").eq("id", id).maybeSingle(),
+    c.from("user_warehouses").select("warehouse_id").eq("user_id", id),
+  ]);
+  if (p.error || uw.error) throw p.error ?? uw.error;
+  const profile = p.data as Profile | null;
+  if (!profile || !canViewAs(profile, unit, warehouses)) return null;
+  const extra = (uw.data ?? []).map((r: { warehouse_id: string }) => r.warehouse_id);
+  return { profile, warehouseIds: [...new Set([profile.warehouse_id, ...extra].filter(Boolean) as string[])] };
+}
+
+const viewKey = (v: { viewUnit: Unit | null; viewAs: ViewAs | null }) => `${v.viewUnit?.id ?? "all"}|${v.viewAs?.profile.id ?? ""}`;
+
+type Loaded = { uid: string; profile: Profile | null; warehouses: Warehouse[]; myWarehouseIds: string[]; units: Unit[]; modules: UnitModule[]; viewUnitId: string | null; viewAs: ViewAs | null };
 
 // ค่าที่ขึ้นต้นด้วย NEXT_PUBLIC_ ถูกฝังตอน build จึงรู้ได้ทันทีว่าตั้งค่าครบไหม
 const CONFIG_ERROR =
@@ -57,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{ role: AppRole; data: PreviewData } | null>(null);
+  const [demoView, setDemoView] = useState<{ unitId: string | null; as: ViewAs | null }>({ unitId: null, as: null });
 
   // อ่านโหมดดูดีไซน์จาก URL/เบราว์เซอร์ (มีเฉพาะฝั่งเบราว์เซอร์ จึงต้องอ่านหลังหน้าโหลด)
   useEffect(() => {
@@ -95,12 +143,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (err) throw err;
     const profile = p.data as Profile | null;
     const extra = (uw.data ?? []).map((r: { warehouse_id: string }) => r.warehouse_id);
+    const warehouses = (w.data ?? []) as Warehouse[];
+    const units = (un.data ?? []) as Unit[];
+    // มุมมองที่เลือกค้างไว้ (เฉพาะผู้ดูแลระบบสูงสุด)
+    const isSuper = profile?.role === "super_admin" && profile.status === "active";
+    const viewUnit = isSuper ? (units.find((u) => u.id === readView(local, UNIT_KEY, uid)) ?? null) : null;
+    const asId = viewUnit ? readView(perTab, AS_KEY, uid) : null;
+    const viewAs = asId ? await fetchViewAs(asId, viewUnit, warehouses).catch(() => null) : null;
+    if (!viewAs) saveView(perTab, AS_KEY, uid, null);
+    setViewOnly(!!viewAs); // ต้องตั้งก่อนแสดงหน้า
     setLoaded({
       uid,
+      viewUnitId: viewUnit?.id ?? null,
+      viewAs,
       profile,
-      warehouses: (w.data ?? []) as Warehouse[],
+      warehouses,
       myWarehouseIds: [...new Set([profile?.warehouse_id, ...extra].filter(Boolean) as string[])],
-      units: (un.data ?? []) as Unit[],
+      units,
       modules: (md.data ?? []) as UnitModule[],
     });
   }, []);
@@ -134,8 +193,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await Promise.race([c.auth.signOut().catch(() => null), wait(3000)]);
     await Promise.race([c.auth.signOut({ scope: "local" }).catch(() => null), wait(1000)]);
     clearAuthStorage(); // ล้างเองอีกชั้น เผื่อไลบรารีค้าง
+    try {
+      sessionStorage.removeItem(AS_KEY);
+    } catch {}
     window.location.replace("/login");
   }, []);
+
+  // ---------- มุมมองของผู้ดูแลระบบสูงสุด ----------
+  const setViewUnit = useCallback(
+    (id: string | null) => {
+      if (process.env.NODE_ENV === "development" && preview) {
+        setViewOnly(false);
+        return setDemoView({ unitId: id, as: null });
+      }
+      if (!data || data.profile?.role !== "super_admin") return;
+      saveView(local, UNIT_KEY, data.uid, id);
+      saveView(perTab, AS_KEY, data.uid, null);
+      setViewOnly(false);
+      setLoaded({ ...data, viewUnitId: id, viewAs: null });
+    },
+    [data, preview],
+  );
+
+  const setViewAs = useCallback(
+    async (userId: string | null) => {
+      if (process.env.NODE_ENV === "development" && preview) {
+        const p = preview.data.PREVIEW_USERS.find((u) => u.id === userId);
+        setViewOnly(!!p);
+        setDemoView((v) => ({ ...v, as: p ? { profile: p, warehouseIds: p.warehouse_id ? [p.warehouse_id] : [] } : null }));
+        router.push("/");
+        return;
+      }
+      if (!data || data.profile?.role !== "super_admin") return;
+      const unit = data.units.find((u) => u.id === data.viewUnitId) ?? null;
+      const viewAs = userId ? await fetchViewAs(userId, unit, data.warehouses) : null;
+      if (userId && !viewAs) throw new Error("ดูในมุมมองของคนนี้ไม่ได้");
+      saveView(perTab, AS_KEY, data.uid, userId);
+      setViewOnly(!!viewAs);
+      setLoaded({ ...data, viewAs });
+      router.push("/");
+    },
+    [data, preview, router],
+  );
+
+  const viewed = useMemo(() => (data?.profile ? applyView({ ...data, profile: data.profile }, data.viewUnitId, data.viewAs, isGlobal) : null), [data]);
 
   // ยังใช้รหัสผ่านเริ่มต้นอยู่ → ต้องตั้งรหัสใหม่ก่อนใช้งานทุกหน้า
   const mustChange = !!data?.profile?.must_change_password;
@@ -152,22 +253,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const whs = preview.data.PREVIEW_WAREHOUSES.filter((w) => all || w.unit_id === unitId);
     const home = whs.some((w) => w.id === me.warehouse_id) ? me.warehouse_id : (whs[0]?.id ?? null);
     const meInUnit = { ...me, warehouse_id: me.warehouse_id ? home : null };
+    const v = applyView(
+      { profile: meInUnit, warehouses: whs, myWarehouseIds: meInUnit.warehouse_id ? [meInUnit.warehouse_id] : [], units, modules: [...new Set(units.flatMap((u) => u.modules))] },
+      demoView.unitId,
+      demoView.as,
+      isGlobal,
+    );
     return (
       <Ctx.Provider
         value={{
           session: {} as Session,
-          profile: meInUnit,
-          warehouses: whs,
-          myWarehouseIds: meInUnit.warehouse_id ? [meInUnit.warehouse_id] : [],
-          units,
-          modules: [...new Set(units.flatMap((u) => u.modules))],
+          profile: v.profile,
+          warehouses: v.warehouses,
+          myWarehouseIds: v.myWarehouseIds,
+          units: v.units,
+          modules: v.modules,
+          canSwitchView: all && units.length > 1,
+          allUnits: units,
+          allWarehouses: whs,
+          viewUnit: v.viewUnit,
+          viewAs: v.viewAs,
+          scope: v.scope,
+          setViewUnit,
+          setViewAs,
           preview: true,
           demo: preview.data,
           reload: async () => {},
           signOut: async () => {},
         }}
       >
-        {children}
+        <Fragment key={viewKey(v)}>{children}</Fragment>
       </Ctx.Provider>
     );
   }
@@ -197,23 +312,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       </Centered>
     );
   if (mustChange && pathname !== CHANGE_PASSWORD) return <Loading />;
+  if (!viewed) return <Loading />;
 
   return (
     <Ctx.Provider
       value={{
         session,
-        profile: data.profile,
-        warehouses: data.warehouses,
-        myWarehouseIds: data.myWarehouseIds,
-        units: data.units,
-        modules: data.modules,
+        profile: viewed.profile,
+        warehouses: viewed.warehouses,
+        myWarehouseIds: viewed.myWarehouseIds,
+        units: viewed.units,
+        modules: viewed.modules,
+        canSwitchView: data.profile.role === "super_admin" && data.units.length > 1,
+        allUnits: data.units,
+        allWarehouses: data.warehouses,
+        viewUnit: viewed.viewUnit,
+        viewAs: viewed.viewAs,
+        scope: viewed.scope,
+        setViewUnit,
+        setViewAs,
         preview: false,
         demo: null,
         reload: () => load(session.user.id),
         signOut,
       }}
     >
-      {children}
+      {/* เปลี่ยนมุมมอง = เริ่มหน้าใหม่ทั้งหน้า (ไม่ค้างคลัง/รายการของมุมมองเดิม) */}
+      <Fragment key={viewKey(viewed)}>{children}</Fragment>
     </Ctx.Provider>
   );
 }

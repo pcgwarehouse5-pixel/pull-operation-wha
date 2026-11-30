@@ -18,7 +18,7 @@ import { localizeError, useI18n, type Fmt, type T } from "@/i18n";
 type TeamRow = { user_id: string; first_name_th: string; nickname: string | null; position: string | null; work_date: string; shift_code: string; holiday_work: "OFF" | "HOL" | null };
 
 export default function MyShiftsPage() {
-  const { profile: me, demo, modules } = useApp();
+  const { profile: me, demo, modules, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const opts = useOptions(["shift_type"]);
   const defs = useMemo(() => new Map((opts.shift_type ?? []).map((o) => [o.value, shiftDef(o)])), [opts.shift_type]);
@@ -48,14 +48,15 @@ export default function MyShiftsPage() {
         // ประกาศแล้วหรือยัง: ดูตามตารางของฉัน (ปกติ หรือ หัวหน้าคลัง) · 1 เดือนมี 2 แถว (ตารางปกติ + ตารางหัวหน้าคลัง)
         me.warehouse_id ? sb().rpc("is_published_for", { p_user: me.id, p_date: from }) : Promise.resolve({ data: false }),
       ]);
-      setRows(team);
+      // มุมมองพนักงาน: เดือนที่ยังไม่ประกาศ เจ้าตัวไม่เห็น จึงไม่แสดงเหมือนกัน
+      setRows(viewAs && me.role === "employee" && st.data !== true ? [] : team);
       setHolidays((hol.data ?? []) as Holiday[]);
       setPublished(st.data === true);
     } catch (e) {
       setRows([]);
       setErr(localizeError((e as Error).message ?? String(e), t));
     }
-  }, [dates, ym, demo, me, t]);
+  }, [dates, ym, demo, me, t, viewAs]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปลี่ยนเดือน

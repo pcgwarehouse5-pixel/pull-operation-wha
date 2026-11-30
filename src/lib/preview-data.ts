@@ -22,6 +22,8 @@ export const PREVIEW_USERS: Profile[] = [
   { ...base, id: "p1", employee_code: "D0001", first_name_th: "ผู้ทดลอง", nickname: "หนึ่ง", position: "RT", warehouse_id: W5, role: "employee", must_change_password: true },
   { ...base, id: "p2", employee_code: "D0002", first_name_th: "ทดสอบ", nickname: null, position: "Checker", warehouse_id: W5, role: "supervisor", must_change_password: false },
   { ...base, id: "p3", employee_code: "D0003", first_name_th: "สมมติ", nickname: "สาม", position: "Admin คลัง", warehouse_id: W32, role: "admin", must_change_password: false },
+  { ...base, id: "p5", employee_code: "D0005", first_name_th: "หน้าร้าน", nickname: "ห้า", position: "พนักงาน", warehouse_id: "preview-wh-5s", role: "employee", must_change_password: false },
+  { ...base, id: "p6", employee_code: "D0006", first_name_th: "หัวหน้าร้าน", nickname: "หก", position: "หัวหน้า", warehouse_id: "preview-wh-5s", role: "supervisor", must_change_password: false },
   { ...base, id: "p4", employee_code: "D0004", first_name_th: "จำลอง", nickname: null, position: "ผู้จัดการฝ่าย", warehouse_id: null, role: "executive", must_change_password: false },
 ];
 

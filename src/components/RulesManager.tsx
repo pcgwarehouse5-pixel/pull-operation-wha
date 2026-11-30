@@ -8,6 +8,7 @@ import { useApp } from "./AuthProvider";
 import { Alert, Badge, Button, Card, Field, Loading, Modal, inputCls } from "./ui";
 import { EMP_COLS, empName, type Emp } from "./shifts/common";
 import { errText, fetchAll, sb } from "@/lib/supabase";
+import { inScope } from "@/lib/view-scope";
 import { useOptions } from "@/lib/useOptions";
 import { thaiDate } from "@/lib/format";
 import { isGlobal, isManager } from "@/lib/types";
@@ -87,7 +88,7 @@ const META: Meta[] = [
 const GROUPS = [...new Set(META.map((m) => m.group))];
 
 export function RulesManager() {
-  const { profile: me, demo, warehouses } = useApp();
+  const { profile: me, demo, allWarehouses: warehouses } = useApp(); // กฎกลาง: ใช้ทุกคลัง ไม่กรองตามมุมมอง
   const whOpts = useMemo<Opt[]>(() => warehouses.map((w) => ({ value: w.code, label: `${w.code} · ${w.name}` })), [warehouses]);
   const opts = useOptions(["leave_type", "employment_type", "position"]);
   const leaveTypes: Opt[] = (demo ? demo.PREVIEW_LEAVE_TYPES : (opts.leave_type ?? [])).filter((o) => o.is_active).map((o) => ({ value: o.value, label: o.label }));
@@ -240,7 +241,7 @@ export function RulesManager() {
 }
 
 function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: { meta: Meta; current: unknown; options: Opt[]; leaveTypes: Opt[]; onClose: () => void; onSaved: () => void }) {
-  const { demo, warehouses } = useApp();
+  const { demo, allWarehouses: warehouses } = useApp();
   const [ts, setTs] = useState<TimesheetForm>(() => parseForm(meta.kind === "tsform" ? current : null));
   const [num, setNum] = useState(String(meta.kind === "number" || meta.kind === "date" || meta.kind === "time" ? (current ?? "") : ""));
   const [quota, setQuota] = useState<Record<string, string>>(() =>
@@ -497,10 +498,10 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
 }
 
 // ---------- โควตารายคน ----------
-type Override = { user_id: string; year: number; leave_type: string; days: number; note: string | null; profiles: { employee_code: string; first_name_th: string; nickname: string | null } };
+type Override = { user_id: string; year: number; leave_type: string; days: number; note: string | null; profiles: { employee_code: string; first_name_th: string; nickname: string | null; warehouse_id?: string | null } };
 
 function QuotaOverrides({ types }: { types: { value: string; label: string }[] }) {
-  const { profile: me, warehouses, myWarehouseIds, demo } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, scope, demo } = useApp();
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [rows, setRows] = useState<Override[] | null>(null);
   const [form, setForm] = useState(false);
@@ -509,10 +510,10 @@ function QuotaOverrides({ types }: { types: { value: string; label: string }[] }
 
   const load = useCallback(async () => {
     if (demo) return setRows([]);
-    const { data, error } = await sb().from("leave_quota_overrides").select("*, profiles(employee_code, first_name_th, nickname)").eq("year", year).order("user_id");
+    const { data, error } = await sb().from("leave_quota_overrides").select("*, profiles(employee_code, first_name_th, nickname, warehouse_id)").eq("year", year).order("user_id");
     if (error) setErr(errText(error));
-    setRows((data ?? []) as Override[]);
-  }, [demo, year]);
+    setRows(((data ?? []) as Override[]).filter((o) => inScope(scope, o.profiles.warehouse_id)));
+  }, [demo, year, scope]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปลี่ยนปี

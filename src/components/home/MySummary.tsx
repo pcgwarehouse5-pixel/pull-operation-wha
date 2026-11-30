@@ -13,6 +13,7 @@ import { useMyPositions } from "@/components/pull/useMyPositions";
 import { useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
 import { sb } from "@/lib/supabase";
+import { otOf } from "@/lib/my-data";
 import { monthDates, todayIso } from "@/lib/shifts";
 import { fmtHours, otBuckets, rateLabel, type OtRow } from "@/lib/ot";
 import { LEAVE_STATUS, type LeaveBalance, type LeaveRequest } from "@/lib/attendance";
@@ -39,7 +40,7 @@ function Tile({ href, icon, title, children }: { href: string; icon: IconName; t
 }
 
 export function MySummary() {
-  const { profile: me, demo, modules } = useApp();
+  const { profile: me, demo, modules, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const lh = useLeaveHours();
   const today = todayIso();
@@ -60,8 +61,8 @@ export function MySummary() {
     }
     let live = true;
     Promise.all([
-      sb().rpc("my_ot", { p_from: dates[0], p_to: today }),
-      sb().rpc("leave_balance", { p_year: year }),
+      otOf(viewAs, dates[0], today),
+      sb().rpc("leave_balance", { p_year: year, p_user: me.id }),
       sb().from("leave_requests").select("*").eq("user_id", me.id).order("start_date", { ascending: false }).limit(3),
     ]).then(([o, b, l]) => {
       if (!live) return;
@@ -72,7 +73,7 @@ export function MySummary() {
     return () => {
       live = false;
     };
-  }, [demo, me.id, today, year]);
+  }, [demo, me.id, today, year, viewAs]);
 
   const cur = pos.rows ? currentPosition(pos.rows, pos.shifts, today, new Date()) : null;
   const todayShift = pos.shifts[today];

@@ -19,7 +19,7 @@ import { useLeaveHours } from "@/lib/useLeaveHours";
 type Msg = { tone: "success" | "error"; text: string };
 
 export default function LeavePage() {
-  const { profile: me, demo } = useApp();
+  const { profile: me, demo, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const lh = useLeaveHours();
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -39,7 +39,7 @@ export default function LeavePage() {
     }
     try {
       const [b, r] = await Promise.all([
-        sb().rpc("leave_balance", { p_year: year }),
+        sb().rpc("leave_balance", { p_year: year, p_user: me.id }),
         sb().from("leave_requests").select("*").eq("user_id", me.id).gte("start_date", `${year}-01-01`).lte("start_date", `${year}-12-31`).order("start_date", { ascending: false }),
       ]);
       if (b.error) throw b.error;
@@ -81,7 +81,7 @@ export default function LeavePage() {
         pose="docs"
         title={t("lv.title")}
         action={
-          <Button onClick={() => setForm(true)}>
+          <Button disabled={!!viewAs} onClick={() => setForm(true)}>
             <Icon name="plus" size={20} /> {t("lv.request")}
           </Button>
         }
@@ -147,9 +147,9 @@ export default function LeavePage() {
                 onError={(e) => setMsg({ tone: "error", text: e })}
                 actions={
                   r.status === "pending" ? (
-                    <Button size="sm" variant="secondary" onClick={() => cancel(r)}>{t("lv.cancel")}</Button>
+                    <Button size="sm" variant="secondary" disabled={!!viewAs} onClick={() => cancel(r)}>{t("lv.cancel")}</Button>
                   ) : r.status === "approved" ? (
-                    <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>{t("lv.requestCancel")}</Button>
+                    <Button size="sm" variant="ghost" disabled={!!viewAs} onClick={() => setCancelling(r)}>{t("lv.requestCancel")}</Button>
                   ) : null
                 }
               />

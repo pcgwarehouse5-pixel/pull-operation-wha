@@ -11,6 +11,7 @@ import { AnnouncementPopup } from "./announcements/AnnouncementPopup";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { LogoMark } from "./LogoMark";
 import { SheetGroups, SidebarGroups } from "./NavGroups";
+import { PickViewPerson, ViewBanner, ViewSwitcher } from "./ViewSwitcher";
 import { ROLE_RANK, fullName, type AppRole } from "@/lib/types";
 import { activeKey, bottomKeys, navFor, type NavItem } from "@/lib/nav";
 import { useI18n } from "@/i18n";
@@ -77,6 +78,7 @@ export function AppShell({
   const all = groups.flatMap((g) => g.items);
   const active = activeKey(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pickPerson, setPickPerson] = useState(false);
   const home = pathname === "/";
   const width = wide ? "max-w-6xl" : "max-w-3xl";
   const name = profile.nickname ? `${profile.first_name_th} (${profile.nickname})` : fullName(profile);
@@ -101,6 +103,7 @@ export function AppShell({
             <Logo onDark />
           </Link>
         </div>
+        <ViewSwitcher onDark onPickPerson={() => setPickPerson(true)} />
         <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label={t("common.menu")}>
           <SidebarGroups groups={groups} active={active} title={(id) => t(`nav.group.${id}` as MsgKey)} label={label} />
         </nav>
@@ -117,6 +120,7 @@ export function AppShell({
 
       {/* แถบหัว: มือถือ = กรมท่า + แถบแดงขอบเสื้อ / จอใหญ่ = พื้นสว่าง */}
       <header className="sticky top-0 z-30 bg-brand text-white lg:bg-paper/95 lg:text-ink lg:backdrop-blur print:hidden">
+        <ViewBanner />
         <div className={`relative mx-auto flex min-h-[60px] items-center gap-2 px-3 pb-[5px] sm:px-4 lg:pb-0 ${width}`}>
           {home ? (
             <span className="min-w-0 flex-1 lg:hidden">
@@ -207,6 +211,13 @@ export function AppShell({
               <Piping />
             </div>
             <div className="space-y-4 px-4 pt-4">
+              <ViewSwitcher
+                onPickPerson={() => {
+                  setMenuOpen(false);
+                  setPickPerson(true);
+                }}
+                onDone={() => setMenuOpen(false)}
+              />
               <SheetGroups groups={groups} active={active} title={(id) => t(`nav.group.${id}` as MsgKey)} label={label} desc={desc} onPick={() => setMenuOpen(false)} />
               <button onClick={signOut} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white font-semibold text-bad ring-1 ring-line">
                 <Icon name="logout" size={20} /> {t("common.logout")}
@@ -215,6 +226,8 @@ export function AppShell({
           </div>
         </div>
       )}
+
+      {pickPerson && <PickViewPerson onClose={() => setPickPerson(false)} />}
 
       {/* ประชาสัมพันธ์: เด้งเมื่อเปิดแอป (ครั้งเดียวต่อการเปิด) */}
       <AnnouncementPopup />

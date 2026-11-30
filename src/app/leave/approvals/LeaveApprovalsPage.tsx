@@ -12,6 +12,7 @@ import { LEAVE_ROW_GRID, LeaveQueueRow } from "@/components/leave/LeaveQueueRow"
 import { RejectModal } from "@/components/attendance/RejectModal";
 import { EMP_COLS, empName, type Emp } from "@/components/shifts/common";
 import { errText, fetchAll, sb } from "@/lib/supabase";
+import { inScope } from "@/lib/view-scope";
 import { useOptions, labelOf } from "@/lib/useOptions";
 import { ROLE_RANK, canApproveRole, isGlobal, type AppRole } from "@/lib/types";
 import { addDays, todayIso } from "@/lib/shifts";
@@ -22,7 +23,7 @@ type Row = LeaveRequest & { profiles: { employee_code: string; first_name_th: st
 type Msg = { tone: "success" | "error"; text: string };
 
 export default function LeaveApprovalsPage() {
-  const { profile: me, warehouses, myWarehouseIds, demo } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, scope, demo } = useApp();
   const opts = useOptions(["leave_type"]);
   const typeOpts = demo ? demo.PREVIEW_LEAVE_TYPES : opts.leave_type;
   const global = isGlobal(me.role);
@@ -46,12 +47,13 @@ export default function LeaveApprovalsPage() {
     }
     try {
       const sel = "*, profiles!inner(employee_code, first_name_th, last_name_th, nickname, position, warehouse_id, role)";
-      const list = await fetchAll<Row>((f, t) => {
+      const all = await fetchAll<Row>((f, t) => {
         let q = sb().from("leave_requests").select(sel);
         if (wh) q = q.eq("profiles.warehouse_id", wh);
         q = tab === "pending" ? q.in("status", ["pending", "cancel_requested"]).order("start_date") : q.in("status", ["approved", "rejected", "cancelled"]).gte("start_date", addDays(todayIso(), -90)).order("start_date", { ascending: false });
         return q.range(f, t);
       });
+      const list = all.filter((r) => inScope(scope, r.profiles.warehouse_id)); // ดูทีละหน่วยงาน
       // รออนุมัติ: วันลาที่มาถึงก่อนขึ้นก่อน · ประวัติ: ล่าสุดก่อน
       setRows(tab === "pending" ? sortLeaveQueue(list) : list);
       if (list.length) {
@@ -62,7 +64,7 @@ export default function LeaveApprovalsPage() {
       setRows([]);
       setMsg({ tone: "error", text: errText(e) });
     }
-  }, [demo, me.id, tab, wh]);
+  }, [demo, me.id, tab, wh, scope]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปลี่ยนแท็บ/คลัง

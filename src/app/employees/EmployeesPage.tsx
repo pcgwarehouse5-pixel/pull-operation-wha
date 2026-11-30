@@ -14,6 +14,7 @@ import { fullName, isGlobal, isManager, type Employee } from "@/lib/types";
 import { MISSING_KEYS, MISSING_LABEL, missingFields, type MissingKey } from "@/lib/employee-check";
 import { ResignDialog } from "@/components/ResignDialog";
 import { thaiDate } from "@/lib/format";
+import { inScope } from "@/lib/view-scope";
 
 const PAGE = 100;
 
@@ -24,7 +25,7 @@ function countSkills(list: { user_id: string }[]) {
 }
 
 export default function EmployeesPage() {
-  const { profile: me, warehouses, myWarehouseIds, demo } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, scope, demo } = useApp();
   const [rows, setRows] = useState<Employee[] | null>(null);
   const [skillCount, setSkillCount] = useState<Record<string, number>>({});
   const [gap, setGap] = useState<MissingKey | "any" | "">("");
@@ -44,7 +45,7 @@ export default function EmployeesPage() {
 
   const load = useCallback(async () => {
     if (demo) {
-      setRows(demo.previewEmployees());
+      setRows(demo.previewEmployees().filter((r) => inScope(scope, r.warehouse_id)));
       setSkillCount(countSkills(demo.PREVIEW_EMPLOYEE_SKILLS));
       return;
     }
@@ -53,12 +54,12 @@ export default function EmployeesPage() {
         fetchAll<Employee>((from, to) => sb().from("profiles").select("*").order("employee_code").range(from, to)),
         fetchAll<{ user_id: string; skill_id: string }>((from, to) => sb().from("employee_skills").select("user_id,skill_id").order("user_id").order("skill_id").range(from, to)),
       ]);
-      setRows(p);
+      setRows(p.filter((r) => inScope(scope, r.warehouse_id)));
       setSkillCount(countSkills(s));
     } catch (e) {
       setErr(errText(e));
     }
-  }, [demo]);
+  }, [demo, scope]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า
