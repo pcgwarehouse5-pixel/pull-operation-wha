@@ -16,6 +16,7 @@ import { todayIso } from "@/lib/shifts";
 import { useWhModule } from "@/lib/useUnitModule";
 import type { BreakRule } from "@/lib/ot-times";
 import { buildDays, formOf, halfDays, monthDays, parseForm, personName, ratesFor, settingAt, unmappedMouRates, type TimesheetForm, type TsAtt, type TsDay, type TsOt, type WhTexts } from "@/lib/timesheet";
+import { filterOptions, kindFor, matchPosition, type Member } from "@/lib/timesheet-filter";
 import { MouForm, ThaiForm, type TsPerson } from "./TimesheetForms";
 
 const sarabun = Sarabun({ subsets: ["thai", "latin"], weight: ["400", "700"], variable: "--font-ts", display: "swap" });
@@ -92,6 +93,17 @@ export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string
 function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts: WhTexts; lateNote: boolean }) {
   const now = todayIso();
   const [kind, setKind] = useState<Kind>("mou");
+  const [pos, setPos] = useState(""); // ตัวกรองตำแหน่ง (จำไว้เมื่อสลับฟอร์ม/รอบ)
+  // พนักงานในรายงานนี้ ทั้งสองฟอร์ม
+  const members = useMemo<Member[]>(() => {
+    const prof = new Map(data.people.map((p) => [p.id, p]));
+    const seen = new Map<string, Att>(data.att.map((a) => [a.user_id, a]));
+    return [...seen].map(([id, a]) => {
+      const p = prof.get(id);
+      return { position: p ? p.position : a.position, kind: formOf(p?.employment_type) };
+    });
+  }, [data]);
+  const posOpts = useMemo(() => filterOptions(members), [members]);
   // รอบที่น่าจะพิมพ์: เดือนนี้ก่อนวันที่ 28 = รอบแรก · นอกนั้น = รอบหลัง
   const [half, setHalf] = useState<1 | 2>(ym === now.slice(0, 7) && Number(now.slice(8)) < 28 ? 1 : 2);
   const seg = (on: boolean) => `min-h-11 rounded-full px-4 text-[15px] font-semibold ${on ? "bg-ink text-white" : "bg-white ring-1 ring-line"}`;
@@ -99,8 +111,8 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1.5" role="radiogroup" aria-label="แบบฟอร์ม">
-          <button role="radio" aria-checked={kind === "mou"} className={seg(kind === "mou")} onClick={() => setKind("mou")}>ฟอร์ม MOU</button>
-          <button role="radio" aria-checked={kind === "thai"} className={seg(kind === "thai")} onClick={() => setKind("thai")}>ฟอร์มคนไทย</button>
+          <button role="radio" aria-checked={kind === "mou"} className={seg(kind === "mou")} onClick={() => setKind("mou")}>ฟอร์ม MOU ({members.filter((m) => m.kind === "mou" && matchPosition(pos, m.position)).length})</button>
+          <button role="radio" aria-checked={kind === "thai"} className={seg(kind === "thai")} onClick={() => setKind("thai")}>ฟอร์มคนไทย ({members.filter((m) => m.kind === "thai" && matchPosition(pos, m.position)).length})</button>
         </div>
         {kind === "mou" ? (
           <div className="flex gap-1.5" role="radiogroup" aria-label="รอบครึ่งเดือน">
@@ -111,19 +123,44 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
           <span className="text-[14px] text-muted">พิมพ์เต็มเดือน · วันที่ยังไม่ถึงเว้นว่าง</span>
         )}
       </div>
-      <Picker key={`${kind}-${half}`} data={data} ym={ym} kind={kind} days={kind === "mou" ? halfDays(ym, half) : monthDays(ym)} whTexts={whTexts} lateNote={lateNote} />
+      <label className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-[15px] font-semibold">ตำแหน่ง</span>
+        <select
+          className={`${inputCls} !w-auto max-w-full`}
+          value={pos}
+          onChange={(e) => {
+            setPos(e.target.value);
+            setKind(kindFor(e.target.value, members, kind)); // ตำแหน่งนี้อยู่อีกฟอร์ม = เปิดฟอร์มนั้นให้
+          }}
+        >
+          <option value="">ทุกตำแหน่ง ({members.length})</option>
+          {posOpts.groups.length > 0 && (
+            <optgroup label="ทั้งกลุ่ม">
+              {posOpts.groups.map((o) => (
+                <option key={o.value} value={o.value}>{o.label} ({o.n})</option>
+              ))}
+            </optgroup>
+          )}
+          <optgroup label="ตำแหน่งเดียว">
+            {posOpts.positions.map((o) => (
+              <option key={o.value} value={o.value}>{o.label} ({o.n})</option>
+            ))}
+          </optgroup>
+        </select>
+      </label>
+      <Picker key={`${kind}-${half}`} data={data} ym={ym} kind={kind} pos={pos} onKind={setKind} days={kind === "mou" ? halfDays(ym, half) : monthDays(ym)} whTexts={whTexts} lateNote={lateNote} />
     </>
   );
 }
 
-function Picker({ data, ym, kind, days, whTexts, lateNote }: { data: Data; ym: string; kind: Kind; days: string[]; whTexts: WhTexts; lateNote: boolean }) {
+function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data: Data; ym: string; kind: Kind; pos: string; onKind: (k: Kind) => void; days: string[]; whTexts: WhTexts; lateNote: boolean }) {
   const { demo } = useApp();
   const opts = useOptions(["leave_type", "position"]);
   const leaveOpts = demo ? demo.PREVIEW_LEAVE_TYPES : opts.leave_type;
   const today = todayIso();
 
   // พนักงานในฟอร์มนี้ + แถวรายวันของแต่ละคน
-  const list = useMemo(() => {
+  const full = useMemo(() => {
     const prof = new Map(data.people.map((p) => [p.id, p]));
     const att = new Map<string, Att[]>();
     for (const a of data.att) att.set(a.user_id, [...(att.get(a.user_id) ?? []), a]);
@@ -140,23 +177,29 @@ function Picker({ data, ym, kind, days, whTexts, lateNote }: { data: Data; ym: s
         const a = rows[0];
         const p: TsPerson = prof.get(id) ?? { id, employee_code: a.employee_code, title: null, first_name_th: a.first_name_th, last_name_th: a.last_name_th, position: a.position, salary_code: null, employment_type: null };
         const person = { ...p, position: posLabel(p.position) };
+        const rawPos = p.position;
         const scheduled = rows.some((r) => inDays.has(r.work_date) && (r.shift_code || r.first_in));
-        return { person, scheduled, rows: buildDays(days, rows, ot.get(id) ?? [], today, leave, { brk: data.brk, lateNote }) };
+        return { person, rawPos, scheduled, rows: buildDays(days, rows, ot.get(id) ?? [], today, leave, { brk: data.brk, lateNote }) };
       })
       .filter((x) => formOf(x.person.employment_type) === kind)
       .sort((a, b) => a.person.employee_code.localeCompare(b.person.employee_code));
   }, [data, days, kind, leaveOpts, opts.position, today, lateNote]);
 
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(list.filter((x) => x.scheduled).map((x) => x.person.id)));
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(full.filter((x) => x.scheduled).map((x) => x.person.id)));
+  // รายชื่อตามตำแหน่งที่เลือก (พิมพ์เฉพาะคนในรายชื่อนี้)
+  const list = useMemo(() => full.filter((x) => matchPosition(pos, x.rawPos)), [full, pos]);
   const [q, setQ] = useState("");
   const [pv, setPv] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
 
   const chosen = list.filter((x) => picked.has(x.person.id));
-  const shown = list.filter((x) => {
-    const s = q.trim().toLowerCase();
-    return !s || `${x.person.employee_code} ${personName(x.person)} ${x.person.position ?? ""}`.toLowerCase().includes(s);
-  });
+  const s = q.trim().toLowerCase();
+  const hit = (p: TsPerson) => `${p.employee_code} ${personName(p)} ${p.position ?? ""}`.toLowerCase().includes(s);
+  const shown = list.filter((x) => !s || hit(x.person));
+  // ค้นไม่เจอในฟอร์มนี้ แต่อยู่อีกฟอร์ม
+  const inAtt = useMemo(() => new Set(data.att.map((a) => a.user_id)), [data.att]);
+  const elsewhere = s && !shown.length ? data.people.filter((p) => inAtt.has(p.id) && formOf(p.employment_type) !== kind && matchPosition(pos, p.position) && hit(p)).length : 0;
+  const otherName = kind === "mou" ? "ฟอร์มคนไทย" : "ฟอร์ม MOU";
   const preview = list.find((x) => x.person.id === pv) ?? chosen[0] ?? list[0];
   const waiting = chosen.reduce((s, x) => s + x.rows.filter((r) => r.otWaiting).length, 0);
   const odd = kind === "mou" ? [...new Set(chosen.flatMap((x) => unmappedMouRates(x.rows)))] : [];
@@ -192,7 +235,7 @@ function Picker({ data, ym, kind, days, whTexts, lateNote }: { data: Data; ym: s
     return n;
   });
 
-  if (!list.length) return <Empty>{kind === "mou" ? "ไม่มีพนักงาน MOU ในคลังนี้" : "ไม่มีพนักงานที่ใช้ฟอร์มคนไทยในคลังนี้"}</Empty>;
+  if (!list.length) return <Empty>{pos ? `ไม่มีพนักงานตำแหน่งที่เลือกในฟอร์มนี้ ลองดูที่${otherName} หรือเลือก "ทุกตำแหน่ง"` : kind === "mou" ? "ไม่มีพนักงาน MOU ในคลังนี้" : "ไม่มีพนักงานที่ใช้ฟอร์มคนไทยในคลังนี้"}</Empty>;
 
   return (
     <>
@@ -205,11 +248,25 @@ function Picker({ data, ym, kind, days, whTexts, lateNote }: { data: Data; ym: s
       <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => setPicked(new Set(list.map((x) => x.person.id)))}>เลือกทั้งหมด</Button>
+            <Button size="sm" variant="secondary" disabled={!shown.length} onClick={() => setPicked(new Set(shown.map((x) => x.person.id)))}>{s ? `เลือกเฉพาะที่ค้นเจอ (${shown.length})` : "เลือกทั้งหมด"}</Button>
             <Button size="sm" variant="secondary" onClick={() => setPicked(new Set())}>ไม่เลือก</Button>
             <span className="text-[14px] text-muted">เลือก {chosen.length}/{list.length} คน</span>
           </div>
           <input className={`${inputCls} mb-2`} placeholder="ค้นหาชื่อ / รหัส / ตำแหน่ง" value={q} onChange={(e) => setQ(e.target.value)} aria-label="ค้นหาพนักงาน" />
+          {s && !shown.length && (
+            <div className="mb-2">
+              <Alert tone="info">
+                {elsewhere > 0 ? (
+                  <>
+                    พบ {elsewhere} คนใน{otherName}{" "}
+                    <button type="button" className="font-semibold text-brand underline" onClick={() => onKind(kind === "mou" ? "thai" : "mou")}>เปิด{otherName}</button>
+                  </>
+                ) : (
+                  "ไม่พบพนักงานที่ค้นหาในคลังและเดือนนี้"
+                )}
+              </Alert>
+            </div>
+          )}
           <ul className="max-h-[28rem] divide-y divide-line overflow-y-auto rounded-2xl bg-white ring-1 ring-line">
             {shown.map((x) => (
               <li key={x.person.id} className={`flex items-center gap-2 px-3 ${preview?.person.id === x.person.id ? "bg-brand/5" : ""}`}>
