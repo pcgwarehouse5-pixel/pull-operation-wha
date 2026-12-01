@@ -1,7 +1,7 @@
 // ทดสอบตัวกรองตำแหน่งของหน้าใบลงเวลา (ข้อมูลสมมติ)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterOptions, kindFor, matchPosition, positionGroups } from "../src/lib/timesheet-filter.ts";
+import { filterOptions, kindCounts, kindFor, matchPosition, positionGroups } from "../src/lib/timesheet-filter.ts";
 
 const m = (position, kind) => ({ position, kind });
 const members = [
@@ -36,4 +36,13 @@ test("เลือกตำแหน่งที่อยู่อีกฟอ�
   assert.equal(kindFor("p:RT", members, "mou"), "mou");
   assert.equal(kindFor("", members, "mou"), "mou");
   assert.equal(kindFor("p:ไม่มี", members, "mou"), "mou");
+});
+
+test("มีคนงานรายวัน: นับแยกฟอร์ม ไปฟอร์มที่มีคนมากสุด และอยู่ฟอร์มรายวันต่อได้", () => {
+  const ec = [m("Admin Ecommerce", "thai"), m("Checker Ecommerce", "thai"), m("Picker Ecommerce", "daily"), m("RT", "mou")];
+  assert.deepEqual(kindCounts("g:Ecommerce", ec), { mou: 0, daily: 1, thai: 2 });
+  assert.equal(kindFor("g:Ecommerce", ec, "mou"), "thai");
+  assert.equal(kindFor("g:Ecommerce", ec, "daily"), "daily");
+  assert.equal(kindFor("p:Picker Ecommerce", ec, "mou"), "daily");
+  assert.equal(kindFor("p:RT", ec, "daily"), "mou");
 });

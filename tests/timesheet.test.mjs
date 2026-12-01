@@ -1,7 +1,7 @@
 // ทดสอบการแปลงข้อมูลลงเวลา + OT เป็นแถวใบลงเวลา (ฟอร์ม MOU / คนไทย) ด้วยข้อมูลสมมติ
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDays, dmy, formOf, halfDays, hhmm, hrs, monthDays, parseForm, periodLabel, personName, ratesFor, settingAt, totals, unmappedMouRates } from "../src/lib/timesheet.ts";
+import { EMPTY_WH, buildDays, dmy, formOf, halfDays, halfFormHead, hhmm, hrs, monthDays, parseForm, periodLabel, personName, ratesFor, settingAt, totals, unmappedMouRates } from "../src/lib/timesheet.ts";
 
 const U = "u1";
 const t = (d, hm) => `${d}T${hm}:00+07:00`;
@@ -112,7 +112,7 @@ test("รวมทั้งใบ และเตือนอัตราที�
 });
 
 test("ตัวช่วยอื่น: ฟอร์มตามประเภท อัตราตามตั้งค่า ชื่อ ค่าตั้งค่าตามวันที่ อ่านค่าฟอร์มแบบปลอดภัย", () => {
-  assert.deepEqual([formOf("mou"), formOf("MOU"), formOf("monthly_employee"), formOf(null)], ["mou", "mou", "thai", "thai"]);
+  assert.deepEqual(["mou", "MOU", "daily_worker", "monthly_employee", "monthly_worker", "คนงานจ้างเหมา", null].map(formOf), ["mou", "mou", "daily", "thai", "thai", "thai", "thai"]);
   const rates = { default: { workday: 1.5, holiday_normal: 1, holiday_ot: 3 }, daily_worker: { holiday_normal: 2 } };
   assert.deepEqual(ratesFor(rates, "daily_worker"), { workday: 1.5, holiday_normal: 2, holiday_ot: 3 });
   assert.deepEqual(ratesFor(rates, "mou"), { workday: 1.5, holiday_normal: 1, holiday_ot: 3 });
@@ -124,8 +124,28 @@ test("ตัวช่วยอื่น: ฟอร์มตามประเภ
   assert.equal(f.mou.company, "บริษัท ก");
   assert.deepEqual(f.mou.notes, ["x", "y"]);
   assert.equal(f.thai.company, "");
-  assert.deepEqual(f.wh.WH5, { mou_dept: "", mou_ul: "128", thai_dept: "", thai_ul: "" });
+  assert.deepEqual(f.wh.WH5, { ...EMPTY_WH, mou_ul: "128" });
   assert.deepEqual(parseForm(null).wh, {});
+});
+
+test("ฟอร์มคนงานรายวัน: ยังไม่ตั้งค่า = หัวเดียวกับ MOU ไม่มีคำว่า (MOU) · ตั้งแล้วใช้ค่าของตัวเอง", () => {
+  const mou = { company: "[C00] บริษัท ตัวอย่าง จำกัด (MOU)", title: "ฟอร์ม คนงาน", subject: "เรื่อง", to: "ผู้จัดการ", notes: ["ก", "ข"] };
+  const a = parseForm({ mou, wh: { W: { mou_dept: "แผนก", mou_ul: "1" } } });
+  assert.deepEqual(a.daily, { ...mou, company: "[C00] บริษัท ตัวอย่าง จำกัด", hired: "แรงงานจ้างเหมา" });
+  assert.equal(a.mou.company, mou.company, "หัว MOU ไม่เปลี่ยน");
+  assert.deepEqual(halfFormHead("daily", a.wh.W), { dept: "แผนก", ul: "1" });
+  const b = parseForm({ mou, daily: { company: "บริษัท ข", title: "รายวัน", hired: "คนงานรายวัน", notes: [] }, wh: { W: { mou_dept: "แผนก", mou_ul: "1", daily_dept: "อีคอม", daily_ul: "2" } } });
+  assert.deepEqual([b.daily.company, b.daily.title, b.daily.hired, b.daily.notes], ["บริษัท ข", "รายวัน", "คนงานรายวัน", []]);
+  assert.deepEqual([halfFormHead("daily", b.wh.W), halfFormHead("mou", b.wh.W)], [{ dept: "อีคอม", ul: "2" }, { dept: "แผนก", ul: "1" }]);
+  assert.deepEqual(parseForm(JSON.parse(JSON.stringify(b))), b, "บันทึกแล้วอ่านกลับได้เท่าเดิม");
+});
+
+test("คนงานรายวัน: วันหยุดที่มาทำงาน 2 เท่า อยู่ช่อง 2 · OT วันหยุดอยู่ช่อง 3 ไม่มีชั่วโมงหาย", () => {
+  const d = ["2026-11-21", "2026-11-22"];
+  const rows = buildDays(d, d.map((x) => att(x)), [ot(d[0], { ot_hours: 2, ot_rate: 1.5 }), ot(d[1], { day_type: "OFF", normal_hours: 8, normal_rate: 2, ot_hours: 1, ot_rate: 3 })], "2026-11-26", label);
+  const s = totals(rows);
+  assert.deepEqual([s.byRate.get(1.5), s.byRate.get(2), s.byRate.get(3)], [2, 8, 1]);
+  assert.deepEqual(unmappedMouRates(rows), []);
 });
 
 test("หมายเหตุสาย N นาที (เฉพาะเมื่อเปิด) · มาสายแสดงเวลาเข้าจริง", () => {

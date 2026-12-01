@@ -80,7 +80,7 @@ const META: Meta[] = [
       { k: "dept", label: "สังกัด (เมื่อพนักงานไม่มีแผนก)", max: 100 },
     ],
   },
-  { group: "ใบลงเวลา", key: "timesheet.form", label: "ข้อความในฟอร์มใบลงเวลา (MOU / คนไทย)", hint: "ใช้ตอนพิมพ์ใบลงเวลาในหน้ารายงาน · ชื่อบริษัท ชื่อฟอร์ม หมายเหตุท้ายฟอร์ม และ ฝ่าย/แผนก กับ UL ของแต่ละคลัง", kind: "tsform" },
+  { group: "ใบลงเวลา", key: "timesheet.form", label: "ข้อความในฟอร์มใบลงเวลา (MOU / คนงานรายวัน / คนไทย)", hint: "ใช้ตอนพิมพ์ใบลงเวลาในหน้ารายงาน · ชื่อบริษัท ชื่อฟอร์ม หมายเหตุท้ายฟอร์ม และ ฝ่าย/แผนก กับ UL ของแต่ละคลัง", kind: "tsform" },
   { group: "แจ้งเตือน", key: "notify.missing_in_minutes", label: "กะเริ่มแล้วกี่นาทียังไม่ลงเวลา จึงแจ้งเตือนพนักงาน", unit: "นาที", hint: "", kind: "number", min: 5, max: 240 },
   { group: "แจ้งเตือน", key: "notify.absent_streak_days", label: "ขาดงานติดต่อกันกี่วันทำงาน จึงแจ้งหัวหน้า/แอดมิน", unit: "วัน", hint: "เป็นการแจ้งให้ตรวจสอบเท่านั้น ไม่ได้ทำให้พ้นสภาพพนักงาน", kind: "number", min: 1, max: 14 },
   { group: "แจ้งเตือน", key: "notify.daily_hour", label: "เวลาส่งสรุปประจำวัน (ขาดงานติดต่อกัน / OT รออนุมัติ)", unit: "นาฬิกา", hint: "", kind: "number", min: 0, max: 23 },
@@ -156,8 +156,8 @@ export function RulesManager() {
       }
       case "tsform": {
         const f = parseForm(v);
-        const wh = Object.entries(f.wh).map(([k, w]) => `${k}: UL ${w.mou_ul || "-"} (MOU) / ${w.thai_ul || "-"} (คนไทย)`);
-        return [`MOU: ${f.mou.company || "-"}`, `คนไทย: ${f.thai.company || "-"}`, ...wh].join(" · ");
+        const wh = Object.entries(f.wh).map(([k, w]) => `${k}: UL ${w.mou_ul || "-"} (MOU) / ${w.daily_ul || w.mou_ul || "-"} (รายวัน) / ${w.thai_ul || "-"} (คนไทย)`);
+        return [`MOU: ${f.mou.company || "-"}`, `รายวัน: ${f.daily.company || "-"}`, `คนไทย: ${f.thai.company || "-"}`, ...wh].join(" · ");
       }
       case "dilrules": {
         const r = v as DilRules;
@@ -319,9 +319,9 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
         return out;
       }
       case "tsform": {
-        if (!ts.mou.company.trim() || !ts.thai.company.trim()) return "ใส่ชื่อบริษัทของทั้ง 2 ฟอร์ม";
+        if (!ts.mou.company.trim() || !ts.daily.company.trim() || !ts.thai.company.trim()) return "ใส่ชื่อบริษัทของทั้ง 3 ฟอร์ม";
         const clean = (n: string[]) => n.map((x) => x.trim()).filter(Boolean);
-        return { ...ts, mou: { ...ts.mou, notes: clean(ts.mou.notes) }, thai: { ...ts.thai, notes: clean(ts.thai.notes) } };
+        return { ...ts, mou: { ...ts.mou, notes: clean(ts.mou.notes) }, daily: { ...ts.daily, notes: clean(ts.daily.notes) }, thai: { ...ts.thai, notes: clean(ts.thai.notes) } };
       }
       case "dilrules":
         return { absent: !!dil.absent, late: !!dil.late, no_punch: !!dil.no_punch, leave_types: dil.leave_types ?? [] };

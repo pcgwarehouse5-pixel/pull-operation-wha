@@ -1,4 +1,4 @@
-// ใบลงเวลา (พิมพ์ตามฟอร์มบริษัท): ฟอร์ม MOU (ครึ่งเดือน) และฟอร์มคนไทย (เต็มเดือน)
+// ใบลงเวลา (พิมพ์ตามฟอร์มบริษัท): ฟอร์ม MOU และฟอร์มคนงานรายวัน (ครึ่งเดือน หน้าตาเดียวกัน คนละหัวฟอร์ม) · ฟอร์มคนไทย (เต็มเดือน)
 // แปลงข้อมูลลงเวลา (warehouse_attendance) + OT ที่อนุมัติแล้ว (warehouse_ot) เป็นแถวรายวันของแต่ละคน
 // ทดสอบได้ด้วย tests/timesheet.test.mjs · ไฟล์นี้ห้าม import แบบ "@/" (เทสต์รันตรงด้วย node)
 // เวลาเข้า-ออกในใบ "ตามตารางกะ" (28 พ.ย. 2569): เข้าก่อนกะ = เวลาเข้ากะ · ออก = เลิกกะ + ชั่วโมง OT ที่อนุมัติ (ดู ot-times.ts)
@@ -57,9 +57,19 @@ export type TsDay = {
   remark: string;
 };
 
-export type FormTexts = { company: string; title: string; subject?: string; to?: string; notes: string[] };
-export type WhTexts = { mou_dept: string; mou_ul: string; thai_dept: string; thai_ul: string };
-export type TimesheetForm = { mou: FormTexts; thai: FormTexts; wh: Record<string, WhTexts> };
+/** hired = คำในประโยค "ได้ว่าจ้าง … มาทำงาน" (ฟอร์มคนงานรายวัน) */
+export type FormTexts = { company: string; title: string; subject?: string; to?: string; hired?: string; notes: string[] };
+/** daily_* ว่าง = ใช้ค่าเดียวกับ MOU */
+export type WhTexts = { mou_dept: string; mou_ul: string; daily_dept: string; daily_ul: string; thai_dept: string; thai_ul: string };
+export type TimesheetForm = { mou: FormTexts; daily: FormTexts; thai: FormTexts; wh: Record<string, WhTexts> };
+export type TsKind = "mou" | "daily" | "thai";
+export const TS_KINDS: readonly TsKind[] = ["mou", "daily", "thai"];
+export const KIND_NAME: Record<TsKind, string> = { mou: "ฟอร์ม MOU", daily: "ฟอร์มคนงานรายวัน", thai: "ฟอร์มคนไทย" };
+export const EMPTY_WH: WhTexts = { mou_dept: "", mou_ul: "", daily_dept: "", daily_ul: "", thai_dept: "", thai_ul: "" };
+export const HIRED_DEFAULT = "แรงงานจ้างเหมา";
+/** ฝ่าย/แผนก และ UL บนหัวฟอร์มครึ่งเดือน */
+export const halfFormHead = (kind: "mou" | "daily", wh: WhTexts) =>
+  kind === "daily" ? { dept: wh.daily_dept || wh.mou_dept, ul: wh.daily_ul || wh.mou_ul } : { dept: wh.mou_dept, ul: wh.mou_ul };
 
 export const MOU_RATES = [1, 1.5, 2, 3] as const;
 const TZ = "Asia/Bangkok";
@@ -246,8 +256,11 @@ export function ratesFor(setting: unknown, type: string | null) {
 export const personName = (p: { title?: string | null; first_name_th: string; last_name_th: string | null }) =>
   [p.title, p.first_name_th, p.last_name_th].map((x) => (x ?? "").trim()).filter(Boolean).join(" ");
 
-/** ฟอร์ม MOU ใช้กับประเภท mou · ที่เหลือใช้ฟอร์มคนไทย */
-export const formOf = (employmentType: string | null | undefined): "mou" | "thai" => ((employmentType ?? "").toLowerCase() === "mou" ? "mou" : "thai");
+/** MOU → ฟอร์ม MOU · คนงานรายวัน → ฟอร์มคนงานรายวัน · ที่เหลือใช้ฟอร์มคนไทย */
+export const formOf = (employmentType: string | null | undefined): TsKind => {
+  const t = (employmentType ?? "").trim().toLowerCase();
+  return t === "mou" ? "mou" : t === "daily_worker" ? "daily" : "thai";
+};
 
 const str = (v: unknown, max = LEN) => (typeof v === "string" ? v.slice(0, max) : "");
 const lines = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").map((x) => (x as string).slice(0, 300)).slice(0, 8) : []);
@@ -259,13 +272,25 @@ export function parseForm(v: unknown): TimesheetForm {
     const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     return { company: str(r.company), title: str(r.title, 300), subject: str(r.subject), to: str(r.to), notes: lines(r.notes) };
   };
+  // ฟอร์มคนงานรายวัน: ช่องที่ยังไม่ได้ตั้ง ใช้ค่าเดียวกับ MOU (ตัดคำว่า "(MOU)" ท้ายชื่อบริษัท)
+  const mou = f(o.mou);
+  const d0 = (o.daily && typeof o.daily === "object" ? o.daily : {}) as Record<string, unknown>;
+  const d = f(d0);
+  const daily: FormTexts = {
+    company: d.company || mou.company.replace(/\s*\(MOU\)\s*$/i, ""),
+    title: d.title || mou.title,
+    subject: d.subject || mou.subject,
+    to: d.to || mou.to,
+    hired: str(d0.hired, 60) || HIRED_DEFAULT,
+    notes: Array.isArray(d0.notes) ? d.notes : mou.notes,
+  };
   const wh: Record<string, WhTexts> = {};
   const w = (o.wh && typeof o.wh === "object" ? o.wh : {}) as Record<string, unknown>;
   for (const [k, x] of Object.entries(w)) {
     const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-    wh[k] = { mou_dept: str(r.mou_dept, 100), mou_ul: str(r.mou_ul, 30), thai_dept: str(r.thai_dept, 100), thai_ul: str(r.thai_ul, 30) };
+    wh[k] = { mou_dept: str(r.mou_dept, 100), mou_ul: str(r.mou_ul, 30), daily_dept: str(r.daily_dept, 100), daily_ul: str(r.daily_ul, 30), thai_dept: str(r.thai_dept, 100), thai_ul: str(r.thai_ul, 30) };
   }
-  return { mou: f(o.mou), thai: f(o.thai), wh };
+  return { mou, daily, thai: f(o.thai), wh };
 }
 
 /** ค่าที่มีผล ณ วันที่ (จากหลายเวอร์ชันที่มีวันที่เริ่มใช้) */

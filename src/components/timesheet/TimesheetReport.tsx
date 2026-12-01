@@ -2,6 +2,7 @@
 
 // รายงาน → ใบลงเวลา: หัวหน้าเลือกพนักงานหลายคน แล้วพิมพ์ใบลงเวลาตามฟอร์มบริษัท (คนละ 1 แผ่น A4)
 //   ฟอร์ม MOU  = ประเภทพนักงาน mou · รอบครึ่งเดือนตามปฏิทิน (1–15 / 16–สิ้นเดือน)
+//   ฟอร์มคนงานรายวัน = ประเภท daily_worker · หน้าตาและรอบเหมือน MOU แต่หัวฟอร์มของตัวเอง
 //   ฟอร์มคนไทย = ประเภทอื่นทั้งหมด · เต็มเดือนเสมอ (วันที่ยังไม่ถึงเว้นว่าง)
 // ข้อมูล: warehouse_attendance (เวลาเข้า-ออก/วันหยุด/ลา) + warehouse_ot (นับเฉพาะ OT ที่อนุมัติแล้ว)
 // ข้อความหัวฟอร์ม/UL: ค่าตั้งค่า timesheet.form (ตั้งค่า → กฎและอัตรา → ใบลงเวลา)
@@ -15,19 +16,18 @@ import { useOptions } from "@/lib/useOptions";
 import { todayIso } from "@/lib/shifts";
 import { useWhModule } from "@/lib/useUnitModule";
 import type { BreakRule } from "@/lib/ot-times";
-import { buildDays, formOf, halfDays, monthDays, parseForm, personName, ratesFor, settingAt, unmappedMouRates, type TimesheetForm, type TsAtt, type TsDay, type TsOt, type WhTexts } from "@/lib/timesheet";
-import { filterOptions, kindFor, matchPosition, type Member } from "@/lib/timesheet-filter";
+import { EMPTY_WH, KIND_NAME, TS_KINDS, buildDays, formOf, halfFormHead, halfDays, monthDays, parseForm, personName, ratesFor, settingAt, unmappedMouRates, type TimesheetForm, type TsAtt, type TsDay, type TsKind, type TsOt, type WhTexts } from "@/lib/timesheet";
+import { filterOptions, kindCounts, kindFor, matchPosition, type Member } from "@/lib/timesheet-filter";
 import { MouForm, ThaiForm, type TsPerson } from "./TimesheetForms";
 
 const sarabun = Sarabun({ subsets: ["thai", "latin"], weight: ["400", "700"], variable: "--font-ts", display: "swap" });
 
 type Att = TsAtt & { employee_code: string; first_name_th: string; last_name_th: string | null; position: string | null };
 type Data = { att: Att[]; ot: TsOt[]; people: TsPerson[]; form: TimesheetForm; rates: unknown; brk: BreakRule };
-type Kind = "mou" | "thai";
+type Kind = TsKind;
 
 const ATT_COLS = "user_id,work_date,shift_code,shift_start,shift_end,first_in,last_out,leave_type,leave_period,status,late_min,employee_code,first_name_th,last_name_th,position";
 const OT_COLS = "user_id,work_date,day_type,normal_hours,normal_rate,ot_hours,ot_rate,approval";
-const EMPTY_WH: WhTexts = { mou_dept: "", mou_ul: "", thai_dept: "", thai_ul: "" };
 
 /** โหลดข้อมูลทั้งเดือนของคลัง (คอมโพเนนต์นี้ถูกสร้างใหม่ทุกครั้งที่เปลี่ยนคลัง/เดือน ผ่าน key) */
 export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string; ym: string }) {
@@ -94,7 +94,7 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
   const now = todayIso();
   const [kind, setKind] = useState<Kind>("mou");
   const [pos, setPos] = useState(""); // ตัวกรองตำแหน่ง (จำไว้เมื่อสลับฟอร์ม/รอบ)
-  // พนักงานในรายงานนี้ ทั้งสองฟอร์ม
+  // พนักงานในรายงานนี้ ทุกฟอร์ม
   const members = useMemo<Member[]>(() => {
     const prof = new Map(data.people.map((p) => [p.id, p]));
     const seen = new Map<string, Att>(data.att.map((a) => [a.user_id, a]));
@@ -104,17 +104,22 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
     });
   }, [data]);
   const posOpts = useMemo(() => filterOptions(members), [members]);
+  const counts = kindCounts(pos, members);
+  // คลังที่ไม่มีคนงานรายวัน ไม่แสดงปุ่มฟอร์มรายวัน
+  const kinds = TS_KINDS.filter((k) => k !== "daily" || members.some((m) => m.kind === "daily"));
+  const others = pos ? kinds.filter((k) => k !== kind && counts[k] > 0) : [];
   // รอบที่น่าจะพิมพ์: เดือนนี้ก่อนวันที่ 28 = รอบแรก · นอกนั้น = รอบหลัง
   const [half, setHalf] = useState<1 | 2>(ym === now.slice(0, 7) && Number(now.slice(8)) < 28 ? 1 : 2);
   const seg = (on: boolean) => `min-h-11 rounded-full px-4 text-[15px] font-semibold ${on ? "bg-ink text-white" : "bg-white ring-1 ring-line"}`;
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex gap-1.5" role="radiogroup" aria-label="แบบฟอร์ม">
-          <button role="radio" aria-checked={kind === "mou"} className={seg(kind === "mou")} onClick={() => setKind("mou")}>ฟอร์ม MOU ({members.filter((m) => m.kind === "mou" && matchPosition(pos, m.position)).length})</button>
-          <button role="radio" aria-checked={kind === "thai"} className={seg(kind === "thai")} onClick={() => setKind("thai")}>ฟอร์มคนไทย ({members.filter((m) => m.kind === "thai" && matchPosition(pos, m.position)).length})</button>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="แบบฟอร์ม">
+          {kinds.map((k) => (
+            <button key={k} role="radio" aria-checked={kind === k} className={seg(kind === k)} onClick={() => setKind(k)}>{KIND_NAME[k]} ({counts[k]})</button>
+          ))}
         </div>
-        {kind === "mou" ? (
+        {kind !== "thai" ? (
           <div className="flex gap-1.5" role="radiogroup" aria-label="รอบครึ่งเดือน">
             <button role="radio" aria-checked={half === 1} className={seg(half === 1)} onClick={() => setHalf(1)}>วันที่ 1–15</button>
             <button role="radio" aria-checked={half === 2} className={seg(half === 2)} onClick={() => setHalf(2)}>วันที่ 16–สิ้นเดือน</button>
@@ -148,9 +153,27 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
           </optgroup>
         </select>
       </label>
-      <Picker key={`${kind}-${half}`} data={data} ym={ym} kind={kind} pos={pos} onKind={setKind} days={kind === "mou" ? halfDays(ym, half) : monthDays(ym)} whTexts={whTexts} lateNote={lateNote} />
+      {others.length > 0 && counts[kind] > 0 && (
+        <div className="mb-3">
+          <Alert tone="info">
+            ตำแหน่งที่เลือกใช้หลายฟอร์ม ตอนนี้แสดงเฉพาะ{KIND_NAME[kind]} {counts[kind]} คน · พิมพ์เพิ่มที่{" "}
+            <OpenKind kinds={others} label={(k) => `${KIND_NAME[k]} (${counts[k]})`} onKind={setKind} />
+          </Alert>
+        </div>
+      )}
+      <Picker key={`${kind}-${half}`} data={data} ym={ym} kind={kind} pos={pos} onKind={setKind} days={kind !== "thai" ? halfDays(ym, half) : monthDays(ym)} whTexts={whTexts} lateNote={lateNote} />
     </>
   );
+}
+
+/** ลิงก์เปิดฟอร์มอื่น */
+function OpenKind({ kinds, label, onKind }: { kinds: Kind[]; label: (k: Kind) => string; onKind: (k: Kind) => void }) {
+  return kinds.map((k, i) => (
+    <span key={k}>
+      {i > 0 ? " · " : ""}
+      <button type="button" className="font-semibold text-brand underline" onClick={() => onKind(k)}>{label(k)}</button>
+    </span>
+  ));
 }
 
 function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data: Data; ym: string; kind: Kind; pos: string; onKind: (k: Kind) => void; days: string[]; whTexts: WhTexts; lateNote: boolean }) {
@@ -196,18 +219,18 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
   const s = q.trim().toLowerCase();
   const hit = (p: TsPerson) => `${p.employee_code} ${personName(p)} ${p.position ?? ""}`.toLowerCase().includes(s);
   const shown = list.filter((x) => !s || hit(x.person));
-  // ค้นไม่เจอในฟอร์มนี้ แต่อยู่อีกฟอร์ม
+  // ค้นไม่เจอในฟอร์มนี้ แต่อยู่ฟอร์มอื่น
   const inAtt = useMemo(() => new Set(data.att.map((a) => a.user_id)), [data.att]);
-  const elsewhere = s && !shown.length ? data.people.filter((p) => inAtt.has(p.id) && formOf(p.employment_type) !== kind && matchPosition(pos, p.position) && hit(p)).length : 0;
-  const otherName = kind === "mou" ? "ฟอร์มคนไทย" : "ฟอร์ม MOU";
+  const found = s && !shown.length ? data.people.filter((p) => inAtt.has(p.id) && matchPosition(pos, p.position) && hit(p)) : [];
+  const elsewhere = TS_KINDS.map((k) => ({ k, n: found.filter((p) => formOf(p.employment_type) === k).length })).filter((x) => x.k !== kind && x.n > 0);
   const preview = list.find((x) => x.person.id === pv) ?? chosen[0] ?? list[0];
   const waiting = chosen.reduce((s, x) => s + x.rows.filter((r) => r.otWaiting).length, 0);
-  const odd = kind === "mou" ? [...new Set(chosen.flatMap((x) => unmappedMouRates(x.rows)))] : [];
-  const noUl = kind === "mou" ? !whTexts.mou_ul : !whTexts.thai_ul;
+  const odd = kind !== "thai" ? [...new Set(chosen.flatMap((x) => unmappedMouRates(x.rows)))] : [];
+  const noUl = kind === "thai" ? !whTexts.thai_ul : !halfFormHead(kind, whTexts).ul;
 
   const form = (x: { person: TsPerson; rows: TsDay[] }) =>
-    kind === "mou" ? (
-      <MouForm key={x.person.id} person={x.person} rows={x.rows} form={data.form} wh={whTexts} />
+    kind !== "thai" ? (
+      <MouForm key={x.person.id} kind={kind} person={x.person} rows={x.rows} form={data.form} wh={whTexts} />
     ) : (
       <ThaiForm key={x.person.id} person={x.person} rows={x.rows} ym={ym} form={data.form} wh={whTexts} rates={ratesFor(data.rates, x.person.employment_type)} />
     );
@@ -235,14 +258,14 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
     return n;
   });
 
-  if (!list.length) return <Empty>{pos ? `ไม่มีพนักงานตำแหน่งที่เลือกในฟอร์มนี้ ลองดูที่${otherName} หรือเลือก "ทุกตำแหน่ง"` : kind === "mou" ? "ไม่มีพนักงาน MOU ในคลังนี้" : "ไม่มีพนักงานที่ใช้ฟอร์มคนไทยในคลังนี้"}</Empty>;
+  if (!list.length) return <Empty>{pos ? `ไม่มีพนักงานตำแหน่งที่เลือกในฟอร์มนี้ ลองกดดูฟอร์มอื่น หรือเลือก "ทุกตำแหน่ง"` : `ไม่มีพนักงานที่ใช้${KIND_NAME[kind]}ในคลังนี้`}</Empty>;
 
   return (
     <>
       <div className="mb-3 space-y-2">
         {waiting > 0 && <Alert tone="warning">มี OT ที่ยังไม่อนุมัติ {waiting} วัน ในคนที่เลือก · ชั่วโมงเหล่านี้จะไม่ขึ้นในใบ (อนุมัติก่อนที่หน้า OT แล้วค่อยพิมพ์)</Alert>}
-        {odd.length > 0 && <Alert tone="error">มีชั่วโมง OT อัตรา {odd.join(", ")} เท่า ซึ่งฟอร์ม MOU ไม่มีช่อง (มีแค่ 1 / 1.5 / 2 / 3) · ตรวจอัตรา OT ในหน้าตั้งค่าก่อนพิมพ์</Alert>}
-        {noUl && <Alert tone="info">ยังไม่ได้ตั้งเลข UL ของคลังนี้สำหรับฟอร์ม{kind === "mou" ? " MOU" : "คนไทย"} (ตั้งค่า → กฎและอัตรา → ใบลงเวลา) · ช่อง UL จะว่าง</Alert>}
+        {odd.length > 0 && <Alert tone="error">มีชั่วโมง OT อัตรา {odd.join(", ")} เท่า ซึ่ง{KIND_NAME[kind]}ไม่มีช่อง (มีแค่ 1 / 1.5 / 2 / 3) · ตรวจอัตรา OT ในหน้าตั้งค่าก่อนพิมพ์</Alert>}
+        {noUl && <Alert tone="info">ยังไม่ได้ตั้งเลข UL ของคลังนี้สำหรับ{KIND_NAME[kind]} (ตั้งค่า → กฎและอัตรา → ใบลงเวลา) · ช่อง UL จะว่าง</Alert>}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
@@ -256,10 +279,10 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
           {s && !shown.length && (
             <div className="mb-2">
               <Alert tone="info">
-                {elsewhere > 0 ? (
+                {elsewhere.length > 0 ? (
                   <>
-                    พบ {elsewhere} คนใน{otherName}{" "}
-                    <button type="button" className="font-semibold text-brand underline" onClick={() => onKind(kind === "mou" ? "thai" : "mou")}>เปิด{otherName}</button>
+                    พบในฟอร์มอื่น:{" "}
+                    <OpenKind kinds={elsewhere.map((x) => x.k)} label={(k) => `${KIND_NAME[k]} (${elsewhere.find((x) => x.k === k)?.n} คน)`} onKind={onKind} />
                   </>
                 ) : (
                   "ไม่พบพนักงานที่ค้นหาในคลังและเดือนนี้"

@@ -1,6 +1,8 @@
 // ตัวกรองตำแหน่งของหน้าใบลงเวลา · ทดสอบที่ tests/timesheet-filter.test.mjs
 // (ไฟล์นี้ห้าม import แบบ "@/" เทสต์รันตรงด้วย node)
-export type FormKind = "mou" | "thai";
+import type { TsKind } from "./timesheet.ts";
+
+export type FormKind = TsKind;
 export type Member = { position: string | null; kind: FormKind };
 
 /** กลุ่มจากคำท้ายชื่อตำแหน่งที่ใช้ร่วมกันตั้งแต่ 2 ตำแหน่ง เช่น Admin/Checker/Picker Ecommerce → Ecommerce */
@@ -23,16 +25,24 @@ export function matchPosition(filter: string, position: string | null): boolean 
 
 export type FilterOption = { value: string; label: string; n: number };
 
-/** ตัวเลือกพร้อมจำนวนคน (รวมทั้งสองฟอร์ม) */
+/** ตัวเลือกพร้อมจำนวนคน (รวมทุกฟอร์ม) */
 export function filterOptions(members: Member[]): { groups: FilterOption[]; positions: FilterOption[] } {
   const names = [...new Set(members.map((m) => (m.position ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "th"));
   const opt = (value: string, label: string): FilterOption => ({ value, label, n: members.filter((m) => matchPosition(value, m.position)).length });
   return { groups: positionGroups(names).map((g) => opt(`g:${g}`, `${g} ทุกตำแหน่ง`)), positions: names.map((p) => opt(`p:${p}`, p)) };
 }
 
-/** ฟอร์มที่ควรเปิดเมื่อเลือกตัวกรอง: อยู่ฟอร์มเดิมถ้ามีคน ไม่มีก็ไปฟอร์มที่มี */
+/** จำนวนคนตามตัวกรอง แยกฟอร์ม */
+export function kindCounts(filter: string, members: Member[]): Record<FormKind, number> {
+  const n: Record<FormKind, number> = { mou: 0, daily: 0, thai: 0 };
+  for (const m of members) if (matchPosition(filter, m.position)) n[m.kind]++;
+  return n;
+}
+
+/** ฟอร์มที่ควรเปิดเมื่อเลือกตัวกรอง: อยู่ฟอร์มเดิมถ้ามีคน ไม่มีก็ไปฟอร์มที่มีคนมากที่สุด */
 export function kindFor(filter: string, members: Member[], current: FormKind): FormKind {
-  const has = (k: FormKind) => members.some((m) => m.kind === k && matchPosition(filter, m.position));
-  const other: FormKind = current === "mou" ? "thai" : "mou";
-  return !has(current) && has(other) ? other : current;
+  const n = kindCounts(filter, members);
+  if (n[current]) return current;
+  const best = (Object.keys(n) as FormKind[]).sort((a, b) => n[b] - n[a])[0];
+  return n[best] ? best : current;
 }

@@ -1,9 +1,9 @@
 // ใบลงเวลาขนาด A4 ตามฟอร์มบริษัท (ตำแหน่ง/ขนาดช่องวัดจากฟอร์มตัวอย่าง หน่วย มม.)
-//   MouForm  = "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา คนงาน" (ครึ่งเดือน)
+//   MouForm  = "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา คนงาน" (ครึ่งเดือน) · ใช้กับ MOU และคนงานรายวัน (คนละหัวฟอร์ม)
 //   ThaiForm = "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา ทำงานวันหยุด และล่วงเวลาวันหยุด" (เต็มเดือน)
 // ใช้ทั้งพรีวิวบนจอและตอนพิมพ์ (คลาส ts-* อยู่ใน globals.css)
 import type { CSSProperties, ReactNode } from "react";
-import { MOU_RATES, dmy, hhmm, hrs, periodLabel, personName, rateText, totals, type TimesheetForm, type TsDay, type WhTexts } from "@/lib/timesheet";
+import { HIRED_DEFAULT, MOU_RATES, dmy, halfFormHead, hhmm, hrs, periodLabel, personName, rateText, totals, type TimesheetForm, type TsDay, type WhTexts } from "@/lib/timesheet";
 
 export type TsPerson = {
   id: string;
@@ -42,12 +42,13 @@ function Blank({ w, children, dotted, bold, center = true, style }: { w: number;
   );
 }
 
-// ---------------------------------------------------------------- MOU
+// ---------------------------------------------------------------- MOU / คนงานรายวัน
 const MOU_W = [20.8, 19.6, 21.7, 18.5, 9.8, 9.8, 9.8, 9.8, 18.5, 28.1, 29.6];
 
-export function MouForm({ person, rows, form, wh }: { person: TsPerson; rows: TsDay[]; form: TimesheetForm; wh: WhTexts }) {
+export function MouForm({ person, rows, form, wh, kind = "mou" }: { person: TsPerson; rows: TsDay[]; form: TimesheetForm; wh: WhTexts; kind?: "mou" | "daily" }) {
   const sum = totals(rows);
-  const f = form.mou;
+  const f = form[kind];
+  const head = halfFormHead(kind, wh);
   return (
     <section className="ts-page ts-mou" aria-label={`ใบลงเวลา ${personName(person)}`}>
       <div style={{ height: mm(14) }} />
@@ -65,10 +66,10 @@ export function MouForm({ person, rows, form, wh }: { person: TsPerson; rows: Ts
         </div>
         <div className="ts-row" style={{ height: mm(9), alignItems: "flex-end", paddingLeft: mm(23) }}>
           <span>เนื่องด้วย ทางฝ่าย/แผนก</span>
-          <Blank w={47} bold style={{ marginLeft: mm(1.5) }}>{wh.mou_dept}</Blank>
+          <Blank w={47} bold style={{ marginLeft: mm(1.5) }}>{head.dept}</Blank>
           <span style={{ margin: `0 ${mm(2.5)} 0 ${mm(3.5)}` }}>UL</span>
-          <Blank w={16}>{wh.mou_ul}</Blank>
-          <span style={{ marginLeft: mm(4.5) }}>ได้ว่าจ้าง แรงงานจ้างเหมา มาทำงาน</span>
+          <Blank w={16}>{head.ul}</Blank>
+          <span style={{ marginLeft: mm(4.5) }}>ได้ว่าจ้าง {f.hired || HIRED_DEFAULT} มาทำงาน</span>
         </div>
         <div className="ts-row" style={{ height: mm(8), alignItems: "flex-end", paddingLeft: mm(14.5) }}>
           <span>เวลาปกติ และ ทำงานวันหยุดใน ประจำงวดวันที่</span>
