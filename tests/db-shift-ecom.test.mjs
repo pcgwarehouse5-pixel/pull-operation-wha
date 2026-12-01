@@ -87,6 +87,27 @@ test("พนักงานเห็นเฉพาะของตัวเอ�
   assert.equal((await seen(db, U.admin32)).length, 0);
 });
 
+test("Pull: คนที่จองได้ทุกคลังเห็นแผน ECOM ของวันนั้น (รวมร่าง) · พนักงาน/ไม่ล็อกอิน/หน้าร้านไม่เห็น · ไม่กันการจอง", async () => {
+  const db = await world();
+  await set(db, U.sup5, [[U.emp5, D], [U.emp5, D2]]);
+  const plan = (uid, wh, d = D) => as(db, uid, () => rows(db, `select user_id, task from public.pull_ecom($1, $2)`, [wh, d]));
+  const want = [{ user_id: U.emp5, task: "เติมงาน ECOM" }];
+  assert.deepEqual(await plan(U.sup5, WH5), want);
+  assert.deepEqual(await plan(U.admin32, WH32), want, "คลัง 32 เห็นแผนของคลัง 5");
+  assert.deepEqual(await plan(U.exec, WH5), want);
+  assert.deepEqual(await plan(U.sup5, WH5, "2099-12-04"), []);
+  await assert.rejects(plan(U.emp5, WH5), /ไม่มีสิทธิ์/);
+  await assert.rejects(plan(U.admin32, WH5), /ไม่มีสิทธิ์/);
+  await assert.rejects(plan(null, WH5), /permission denied/);
+  // หน้าร้าน: คลังที่ไม่ใช้ระบบดึงคน และแผนของคนหน้าร้านไม่ปนกับคลัง
+  await db.exec(`
+    insert into public.units (id, code, name, modules) values ('20000000-0000-0000-0000-000000000002', 'SHOP5', 'หน้าร้านคลัง 5', '{}');
+    insert into public.warehouses (id, code, name, unit_id) values ('10000000-0000-0000-0000-000000000055', 'WH5S', 'หน้าร้านคลัง 5', '20000000-0000-0000-0000-000000000002');`);
+  await assert.rejects(plan(U.super, "10000000-0000-0000-0000-000000000055"), /ไม่ได้ใช้ระบบดึงคน/);
+  await db.exec(`update public.profiles set warehouse_id = '10000000-0000-0000-0000-000000000055' where id = '${U.emp5}'`);
+  assert.deepEqual(await plan(U.sup5, WH5), []);
+});
+
 test("เปลี่ยนกะเป็น OFF หรือลบกะ = ยกเลิก ECOM เอง · เปลี่ยนเป็นกะทำงานอื่น = คงไว้", async () => {
   const db = await world();
   await set(db, U.sup5, [[U.emp5, D], [U.emp5, D2]]);

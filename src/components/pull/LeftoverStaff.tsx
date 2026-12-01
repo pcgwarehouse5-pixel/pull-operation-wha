@@ -7,6 +7,7 @@ import { useApp } from "@/components/AuthProvider";
 import { Alert, Button, Card, Modal, inputCls } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { WorkerIcon } from "@/components/pull/WorkerIcon";
+import { EcomRemark } from "@/components/pull/EcomRemark";
 import { errText } from "@/lib/supabase";
 import { isGlobal, ROLE_RANK } from "@/lib/types";
 import { loadLeftoverNotes, saveLeftoverNotes, type LeftoverNote } from "@/lib/pull-data";
@@ -16,7 +17,7 @@ import { shortDay } from "@/lib/format";
 const MAX = 200;
 const posOf = (p: PoolPerson) => p.emp_position?.trim() || "ไม่ระบุตำแหน่ง";
 
-export function LeftoverStaff({ pool, date, shift, canEditDate }: { pool: PoolPerson[]; date: string; shift: PullShift; canEditDate: boolean }) {
+export function LeftoverStaff({ pool, ecom, date, shift, canEditDate }: { pool: PoolPerson[]; ecom: Map<string, string> | null; date: string; shift: PullShift; canEditDate: boolean }) {
   const { profile, myWarehouseIds, demo } = useApp();
   const [notes, setNotes] = useState<Map<string, LeftoverNote>>(new Map());
   const [err, setErr] = useState("");
@@ -127,6 +128,7 @@ export function LeftoverStaff({ pool, date, shift, canEditDate }: { pool: PoolPe
                 <span className="block truncate text-[13px] text-muted">
                   {p.employee_code} · คลัง {p.warehouse_code} · {posOf(p)} · {p.shift_code} {hhmm(p.start_min)}
                 </span>
+                <EcomRemark task={ecom?.get(p.user_id)} />
                 {n ? (
                   <span className="mt-1 block rounded-lg bg-[#fff6d6] px-2.5 py-1.5 text-[14px] font-semibold break-words text-[#6b4e00]">📝 {n.note}</span>
                 ) : (

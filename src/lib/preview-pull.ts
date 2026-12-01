@@ -306,6 +306,11 @@ export function previewPullPool(wh: string, date: string, shift: PullShift): Poo
   });
 }
 
+/** แผนงาน ECOM สมมติ (RT และ OP ของคลัง 5 บางคน) */
+export function previewPullEcom(): Map<string, string> {
+  return new Map(PEOPLE.filter((x) => x.wh === W5 && (x.pos === "RT" || x.pos === "OP")).filter((_, i) => i % 3 === 0).map((x) => [x.id, "เติมงาน ECOM"]));
+}
+
 export function previewPullBookings(wh: string, date: string, shift: PullShift): Booking[] {
   return store().bookings.filter((b) => b.to_warehouse_id === wh && b.work_date === date && b.shift === shift && b.status === "booked");
 }

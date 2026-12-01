@@ -85,6 +85,13 @@ export async function loadPool(wh: string, date: string, shift: PullShift): Prom
   return ((data ?? []) as PoolPerson[]).map((p) => ({ ...p, skills: p.skills ?? [], start_min: p.start_min === null ? null : Number(p.start_min) }));
 }
 
+/** คนที่มีแผนงาน ECOM ของวันนั้น (ทุกคลังในหน่วยงาน) · user_id → งาน · null = โหลดไม่สำเร็จ (ยังจองคนได้ แต่ต้องบอกว่าไม่มีคำเตือน) */
+export async function loadEcomPlan(wh: string, date: string): Promise<Map<string, string> | null> {
+  const { data, error } = await sb().rpc("pull_ecom", { p_to_wh: wh, p_date: date });
+  if (error) return null;
+  return new Map(((data ?? []) as { user_id: string; task: string }[]).map((r) => [r.user_id, r.task]));
+}
+
 /** การจองเข้าคลังนี้ของวัน/กะ (เฉพาะที่ยังไม่ยกเลิก) */
 /** ตำแหน่งบนแผนที่ 3D ที่คลังนี้เคยวางไว้ล่าสุด (ใช้หาจุดของแต่ละตำแหน่ง) · 500 แถวล่าสุดพอสำหรับหลายรอบ */
 export async function loadMapHistory(wh: string): Promise<HistoryRow[]> {

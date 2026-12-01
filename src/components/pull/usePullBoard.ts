@@ -4,10 +4,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AuthProvider";
 import { errText } from "@/lib/supabase";
-import { loadBookings, loadPool, loadRequirements, volumesFor } from "@/lib/pull-data";
+import { loadBookings, loadEcomPlan, loadPool, loadRequirements, volumesFor } from "@/lib/pull-data";
 import { requirementRows, skillRequirements, type Booking, type PoolPerson, type PullShift, type SkillReq } from "@/lib/pull";
 
-export type BoardData = { reqs: SkillReq[]; pool: PoolPerson[]; bookings: Booking[] };
+/** ecom = แผนงาน ECOM ของวันนั้น (user_id → งาน) · null = โหลดไม่สำเร็จ */
+export type BoardData = { reqs: SkillReq[]; pool: PoolPerson[]; bookings: Booking[]; ecom: Map<string, string> | null };
 
 export function usePullBoard(wh: string, date: string, shift: PullShift) {
   const { demo } = useApp();
@@ -25,10 +26,10 @@ export function usePullBoard(wh: string, date: string, shift: PullShift) {
         if (demo) {
           const cfg = demo.previewPullConfig();
           const reqs = skillRequirements(cfg, wh, requirementRows(cfg, wh, date, shift, volumesFor(demo.previewPullWorkloads(), date, shift)));
-          d = { reqs, pool: demo.previewPullPool(wh, date, shift), bookings: demo.previewPullBookings(wh, date, shift) };
+          d = { reqs, pool: demo.previewPullPool(wh, date, shift), bookings: demo.previewPullBookings(wh, date, shift), ecom: demo.previewPullEcom() };
         } else {
-          const [reqs, pool, bookings] = await Promise.all([loadRequirements(wh, date, shift), loadPool(wh, date, shift), loadBookings(wh, date, shift)]);
-          d = { reqs, pool, bookings };
+          const [reqs, pool, bookings, ecom] = await Promise.all([loadRequirements(wh, date, shift), loadPool(wh, date, shift), loadBookings(wh, date, shift), loadEcomPlan(wh, date)]);
+          d = { reqs, pool, bookings, ecom };
         }
         if (live) {
           setData(d);

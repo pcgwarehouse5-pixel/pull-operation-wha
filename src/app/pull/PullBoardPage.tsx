@@ -115,7 +115,8 @@ export default function PullBoardPage() {
             })}
           </ul>
 
-          <LeftoverStaff key={`${sel.date}-${sel.shift}`} pool={data.pool} date={sel.date} shift={sel.shift} canEditDate={sel.date >= today} />
+          {data.ecom === null && <div className="mt-4"><Alert tone="warning">โหลดแผน ECOM ไม่สำเร็จ ตอนนี้จึงยังไม่ขึ้นเตือน · กดปุ่มรีเฟรชด้านบนอีกครั้ง</Alert></div>}
+          <LeftoverStaff key={`${sel.date}-${sel.shift}`} pool={data.pool} ecom={data.ecom} date={sel.date} shift={sel.shift} canEditDate={sel.date >= today} />
         </>
       )}
     </AppShell>

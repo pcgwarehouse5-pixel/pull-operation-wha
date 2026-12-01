@@ -24,6 +24,7 @@ import { placePeople, skillAnchors, type HistoryRow } from "@/lib/warehouse3d/pl
 import type { Move, PersonObj } from "@/lib/warehouse3d/scene";
 import { Warehouse3D } from "@/components/pull/Warehouse3D";
 import { WorkerIcon } from "@/components/pull/WorkerIcon";
+import { EcomRemark } from "@/components/pull/EcomRemark";
 import { breakPair, breakShort, breakSlots, type BreakSlot } from "@/lib/break-times";
 import { usePhotoUrls } from "@/lib/photos";
 
@@ -468,7 +469,7 @@ export default function LayoutPage() {
               <ul className="mt-2 flex flex-wrap gap-2">
                 {notPlaced.map((p) => (
                   <li key={p.user_id} className="rounded-full bg-paper px-3 py-1.5 text-[14px] ring-1 ring-line">
-                    {p.nickname || p.name} <span className="text-muted">· {p.skills.slice(0, 2).join(", ") || "ไม่มีทักษะ"}</span>
+                    {p.nickname || p.name} <span className="text-muted">· {p.skills.slice(0, 2).join(", ") || "ไม่มีทักษะ"}</span> <EcomRemark task={data.ecom?.get(p.user_id)} />
                   </li>
                 ))}
               </ul>

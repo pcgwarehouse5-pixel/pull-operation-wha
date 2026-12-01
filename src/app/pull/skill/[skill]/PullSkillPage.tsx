@@ -10,6 +10,7 @@ import { Alert, Button, Card, Loading, Modal, inputCls } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { BoardBar, ProgressBar, SkillIcon } from "@/components/pull/PullUI";
 import { SaveBar } from "@/components/pull/SaveBar";
+import { ECOM_REMARK, EcomRemark } from "@/components/pull/EcomRemark";
 import { usePullSelection } from "@/components/pull/usePullSelection";
 import { usePullBoard } from "@/components/pull/usePullBoard";
 import { errText, sb } from "@/lib/supabase";
@@ -154,6 +155,8 @@ export default function PullSkillPage({ skill }: { skill: string }) {
     ...pending.map((u) => ({ id: u, person: byId.get(u) })),
   ];
   const slots = Math.max(need ?? 0, chosen.length);
+  const ecomPending = pending.filter((u) => data.ecom?.has(u));
+  const ecomNames = ecomPending.map((u) => byId.get(u)?.name ?? "พนักงาน").join(", ");
 
   return (
     <AppShell title={skill} back="/pull" minRole="supervisor" wide>
@@ -190,6 +193,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
       </Card>
 
       {msg && <div className="mb-4"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+      {data.ecom === null && <div className="mb-4"><Alert tone="warning">โหลด{ECOM_REMARK}ไม่สำเร็จ ตอนนี้จึงยังไม่ขึ้นเตือน · กดปุ่มรีเฟรชด้านบนอีกครั้ง</Alert></div>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <Card>
@@ -252,6 +256,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
                       <span className="block truncate text-[13px] text-muted">
                         {p.employee_code} · {p.warehouse_code} · {p.shift_code ? `${p.shift_code} ${hhmm(p.start_min)}` : "ไม่มีกะ"}
                       </span>
+                      <EcomRemark task={data.ecom?.get(p.user_id)} />
                     </span>
                     <span className="flex max-w-[45%] shrink-0 flex-col items-end gap-1">
                       <span className={`rounded-lg px-2.5 py-1 text-right text-[13px] leading-snug font-bold break-words ${TONE[p.status]}`}>{p.status === "booked_here" && p.booked_skill !== skill ? `จองเป็น ${p.booked_skill}` : STATUS_LABEL[p.status]}</span>
@@ -308,6 +313,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-ink">{p?.name ?? "พนักงาน"}</span>
                     <span className="block text-[12px] text-muted">{p?.warehouse_code ?? ""}{c.booking ? " · ยืนยันแล้ว" : " · รอบันทึก"}</span>
+                    <EcomRemark task={data.ecom?.get(c.id)} />
                   </span>
                   {canEdit && (
                     <button
@@ -324,6 +330,11 @@ export default function PullSkillPage({ skill }: { skill: string }) {
             })}
             {slots === 0 && <li className="py-6 text-center text-muted">ยังไม่มีจำนวนที่ต้องการ เลือกพนักงานจากรายชื่อได้เลย</li>}
           </ol>
+          {ecomPending.length > 0 && (
+            <div className="mt-4">
+              <Alert tone="warning"><b>{ECOM_REMARK} {ecomPending.length} คน</b> · {ecomNames} · หัวหน้ามอบหมายงาน ECOM ไว้วันนี้แล้ว ตรวจสอบก่อนบันทึก (ยังจองได้)</Alert>
+            </div>
+          )}
           {canEdit && (
             <div className="mt-4 hidden gap-2 lg:flex">
               <Button variant="secondary" className="flex-1" onClick={() => setPending([])} disabled={!pending.length || busy}>
@@ -338,7 +349,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
       </div>
 
       {pending.length > 0 && canEdit && (
-        <SaveBar className="lg:hidden" text={`เลือกแล้ว ${pending.length} คน`} busy={busy} onCancel={() => setPending([])} onSave={save} saveLabel={`บันทึกการจอง (${chosen.length}/${need ?? "—"})`} />
+        <SaveBar className="lg:hidden" text={`เลือกแล้ว ${pending.length} คน`} warn={ecomPending.length ? `${ECOM_REMARK} ${ecomPending.length} คน · ${ecomNames}` : undefined} busy={busy} onCancel={() => setPending([])} onSave={save} saveLabel={`บันทึกการจอง (${chosen.length}/${need ?? "—"})`} />
       )}
 
       {conflicts.length > 0 && (
