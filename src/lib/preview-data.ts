@@ -140,6 +140,14 @@ export function previewShifts(dates: string[]) {
   );
 }
 
+// งาน ECOM สมมติ (ตารางกะคลัง 5)
+export const PREVIEW_ECOM_RULE = { warehouses: "WH5", fill: "RT, OP", fill_text: "เติมงาน ECOM", check: "Checker", check_text: "เช็คงาน ECOM" };
+export function previewEcom(dates: string[]) {
+  return previewShifts(dates)
+    .filter((r, i) => !r.shift_code.startsWith("OFF") && ((r.user_id === "p1" && (i === 9 || i === 10)) || (r.user_id === "preview-me" && Number(r.work_date.slice(8)) % 3 === 0)))
+    .map((r) => ({ user_id: r.user_id, work_date: r.work_date, task: "เติมงาน ECOM" }));
+}
+
 // วันที่ขาดงานสมมติ (ตารางกะ): คนที่ 2 ไม่ลงเวลาบางวันที่มีกะทำงานและผ่านไปแล้ว
 export function previewAbsent(dates: string[], today: string) {
   return previewShifts(dates)

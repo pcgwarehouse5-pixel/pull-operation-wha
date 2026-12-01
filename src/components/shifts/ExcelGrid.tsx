@@ -6,6 +6,7 @@
 // กลุ่มตามตำแหน่ง: พับ/กาง และลากหัวกลุ่มเพื่อเรียงลำดับ · ลากจุด ⋮⋮ หน้าชื่อเพื่อเรียงคนในกลุ่ม (ใช้ได้ทั้งเมาส์และนิ้ว)
 // บนจอสัมผัส: แตะช่องเพื่อเลือกกะจากรายการ (ลากคลุมช่วงชนกับการเลื่อนจอ)
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ecomColor } from "@/lib/shift-ecom";
 import { ShiftMarkText, empName, type Emp } from "./common";
 import { Icon } from "../Icon";
 import { THAI_DAYS_SHORT, keyOf, monthsIn, thaiMonthLabel, thaiMonthShort, weekday, type Cell, type Change, type Grid, type ShiftDef } from "@/lib/shifts";
@@ -45,6 +46,12 @@ type Props = {
   notes?: Map<string, string>;
   /** บันทึกหมายเหตุ (ข้อความว่าง = ลบ) · ไม่ส่ง = ดูหมายเหตุได้อย่างเดียว */
   onNote?: (emp: Emp, date: string, note: string) => Promise<boolean>;
+  /** งาน ECOM ที่มอบหมาย (รวมที่แก้ค้าง) · key = keyOf(user_id, date) → ข้อความ เช่น "เติมงาน ECOM" */
+  ecom?: Map<string, string>;
+  /** ช่อง ECOM ที่แก้ค้างยังไม่บันทึก */
+  ecomPending?: Record<string, string | null>;
+  /** โหมดมอบหมาย ECOM: แตะ/ลากคลุมช่อง = มอบหมายหรือยกเลิก (ไม่ส่ง = ไม่ได้อยู่ในโหมดนี้) */
+  onEcom?: (cells: { emp: Emp; date: string }[]) => void;
 };
 
 type Drag = { kind: "select" } | { kind: "fill"; to: Pos } | { kind: "move"; grab: Pos; to: Pos; copy: boolean } | null;
@@ -72,12 +79,14 @@ type DayCellsProps = {
   leaves: Map<string, DayLeave>;
   leaveLabels: Map<string, string>;
   noteDays: string; // วันที่มีหมายเหตุของแถวนี้ คั่นด้วยจุลภาค (ข้อความ → แถวที่ไม่เปลี่ยนไม่ต้องวาดใหม่)
+  ecomDays: string; // วันที่มีงาน ECOM ของแถวนี้ (JSON ของ [วันที่, ข้อความ])
 };
 
 /** ช่องกะของพนักงาน 1 แถว: วาดใหม่เฉพาะเมื่อข้อมูลของแถวนี้เปลี่ยน (คลัง 138 คนจะได้ไม่ต้องวาดทั้งตารางทุกครั้งที่แก้ 1 ช่อง) */
-const DayCells = memo(function DayCells({ empId, r, dates, row, changed, defs, holidayMap, absent, leaves, leaveLabels, noteDays }: DayCellsProps) {
+const DayCells = memo(function DayCells({ empId, r, dates, row, changed, defs, holidayMap, absent, leaves, leaveLabels, noteDays, ecomDays }: DayCellsProps) {
   const changedDays = changed ? new Set(changed.split(",")) : null;
   const noted = noteDays ? new Set(noteDays.split(",")) : null;
+  const ecom = ecomDays ? new Map<string, string>(JSON.parse(ecomDays)) : null;
   const workDays = dates.filter((d) => worksOn(empId, d, row[d], defs, holidayMap, leaves)).length;
   return (
     <>
@@ -86,7 +95,8 @@ const DayCells = memo(function DayCells({ empId, r, dates, row, changed, defs, h
         const def = cell ? defs.get(cell.shift_code) : undefined;
         const lines = cellLines(cell, def);
         const otDay = otDayKind(cell, def, holidayMap.has(d)); // มาทำงานวันหยุด = เขียวสว่าง ตัวแดง ทั้งช่อง
-        const color = otDay ? OT_DAY_COLOR[otDay] : { bg: def?.bg ?? "#94a3b8", text: def?.text ?? "#fff" };
+        const task = def?.working ? ecom?.get(d) : undefined; // งาน ECOM: พื้นฟ้าตัวแดง · OT = พื้นเขียวตัวน้ำเงิน
+        const color = task ? ecomColor(otDay) : otDay ? OT_DAY_COLOR[otDay] : { bg: def?.bg ?? "#94a3b8", text: def?.text ?? "#fff" };
         const isChanged = !!changedDays?.has(d);
         const lv = leaveOnDay(leaves, empId, d, cell, def, holidayMap.has(d));
         const lvLabel = lv ? leaveLabels.get(lv.type) : undefined;
@@ -104,7 +114,7 @@ const DayCells = memo(function DayCells({ empId, r, dates, row, changed, defs, h
               title={
                 lv
                   ? [`ลา${lvLabel ?? lv.type} (${LEAVE_PERIOD_TEXT[lv.period]})`, lv.cancelling ? "พนักงานขอยกเลิก รออนุมัติ" : "อนุมัติแล้ว", timeTip].filter(Boolean).join(" · ")
-                  : abs ? `ขาดงาน: ต้องเข้างาน ${lines?.[0] ?? "-"} น. ไม่ลงเวลาเข้า-ออก และไม่ได้ลา${tip ? ` · ${tip}` : ""}` : [timeTip, tip].filter(Boolean).join(" · ") || undefined
+                  : abs ? `ขาดงาน: ต้องเข้างาน ${lines?.[0] ?? "-"} น. ไม่ลงเวลาเข้า-ออก และไม่ได้ลา${tip ? ` · ${tip}` : ""}` : [timeTip, tip, task && `หมายเหตุ: ${task}`].filter(Boolean).join(" · ") || undefined
               }
             >
               {lvText ? (
@@ -118,6 +128,11 @@ const DayCells = memo(function DayCells({ empId, r, dates, row, changed, defs, h
                   {/* ขาดงาน: ช่องดำ ตัวขาวเต็มช่อง + เวลาที่ต้องเข้างานตัวเล็ก */}
                   <span className="text-[17px] leading-[19px] font-bold" aria-label="ขาดงาน">ขาด</span>
                   <span className="num text-[10px] leading-[11px] font-medium">{lines?.[0]}</span>
+                </>
+              ) : task ? (
+                <>
+                  <ShiftMarkText code={cell!.shift_code} def={def} small />
+                  <span className="text-[9.5px] leading-[11px] font-bold">ECOM</span>
                 </>
               ) : cell ? (
                 <ShiftMarkText code={cell.shift_code} def={def} />
@@ -136,7 +151,7 @@ const DayCells = memo(function DayCells({ empId, r, dates, row, changed, defs, h
 });
 
 export function ExcelGrid(p: Props) {
-  const { groups, collapsed, dates, grid, pending, defs, holidayMap } = p;
+  const { groups, collapsed, dates, grid, pending, ecomPending, defs, holidayMap } = p;
   const scroller = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLInputElement>(null);
@@ -176,6 +191,16 @@ export function ExcelGrid(p: Props) {
     }
     return new Map([...m].map(([u, ds]) => [u, ds.sort().join(",")]));
   }, [p.notes]);
+  const ecomByUser = useMemo(() => {
+    const m = new Map<string, [string, string][]>();
+    for (const [k, task] of p.ecom ?? []) {
+      const [u, d] = k.split("|");
+      const list = m.get(u);
+      if (list) list.push([d, task]);
+      else m.set(u, [[d, task]]);
+    }
+    return new Map([...m].map(([u, list]) => [u, JSON.stringify(list.sort((a, b) => (a[0] < b[0] ? -1 : 1)))]));
+  }, [p.ecom]);
   const [dragGroup, setDragGroup] = useState<string | null>(null);
   const [empDrag, setEmpDrag] = useState<{ group: string; id: string; over: string } | null>(null);
   const sel = useMemo(() => norm(anchor, focus), [anchor, focus]);
@@ -315,6 +340,9 @@ export function ExcelGrid(p: Props) {
           setAnchor({ r: t.r0, c: t.c0 });
           setFocus({ r: t.r1, c: t.c1 });
         }
+      } else if (drag.kind === "select" && p.onEcom) {
+        // โหมดมอบหมาย ECOM: คลิกหรือลากคลุมหลายช่อง
+        p.onEcom(cellsIn(sel));
       } else if (drag.kind === "select" && p.brush) {
         // เลือกกะไว้ (โหมดทาสี) + ลากคลุม = ใส่กะทั้งช่วง
         const b = p.brush;
@@ -330,6 +358,12 @@ export function ExcelGrid(p: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ใช้ค่าล่าสุดของ sel/commit ตอนปล่อยเมาส์
   }, [drag, sel]);
+
+  function cellsIn(s: { r0: number; r1: number; c0: number; c1: number }) {
+    const list: { emp: Emp; date: string }[] = [];
+    for (let r = s.r0; r <= s.r1; r++) for (let c = s.c0; c <= s.c1; c++) if (rows[r] && dates[c]) list.push({ emp: rows[r], date: dates[c] });
+    return list;
+  }
 
   function onCellPointerDown(e: React.PointerEvent) {
     lastPointer.current = e.pointerType;
@@ -354,7 +388,8 @@ export function ExcelGrid(p: Props) {
     if (!q) return;
     setAnchor(q);
     setFocus(q);
-    if (p.brush) {
+    if (p.onEcom) p.onEcom([{ emp: rows[q.r], date: dates[q.c] }]);
+    else if (p.brush) {
       const b = p.brush;
       commit([[q.r, q.c, b.code ? { shift_code: b.code, holiday_work: defs.get(b.code)?.working ? b.holiday_work : null, is_volunteer: false } : null]]);
     } else p.onOpenCell(rows[q.r], dates[q.c]);
@@ -362,7 +397,7 @@ export function ExcelGrid(p: Props) {
 
   function onCellDoubleClick(e: React.MouseEvent) {
     const q = posFromEvent(e);
-    if (q) p.onOpenCell(rows[q.r], dates[q.c]);
+    if (q && !p.onEcom) p.onOpenCell(rows[q.r], dates[q.c]);
   }
 
   function onContext(e: React.MouseEvent) {
@@ -522,13 +557,14 @@ export function ExcelGrid(p: Props) {
   }
   /* ชี้เมาส์ที่ช่องที่มีหมายเหตุ → กล่องข้อความสีเหลืองข้างช่อง (แบบ Excel) */
   function onCellHover(e: React.MouseEvent) {
-    if (drag || noteEdit || !p.notes?.size) return;
+    if (drag || noteEdit || (!p.notes?.size && !p.ecom?.size)) return;
     const td = (e.target as Element).closest("td[data-r]") as HTMLElement | null;
     const r = Number(td?.dataset.r), c = Number(td?.dataset.c);
     const emp = td ? rows[r] : undefined;
     const date = td ? dates[c] : undefined;
     const key = emp && date ? keyOf(emp.id, date) : "";
-    const text = key ? p.notes.get(key) : undefined;
+    const task = emp && date && defs.get(grid[emp.id]?.[date]?.shift_code ?? "")?.working ? p.ecom?.get(key) : undefined;
+    const text = key ? [task, p.notes?.get(key)].filter(Boolean).join("\n") : undefined;
     if (!text || !emp || !date || !td) {
       if (hoverNote) setHoverNote(null);
       return;
@@ -687,14 +723,14 @@ export function ExcelGrid(p: Props) {
   // วันที่แก้ค้างของแต่ละคน: เทียบเป็นข้อความ แถวที่ไม่ถูกแก้จะไม่ถูกวาดใหม่
   const changedByUser = useMemo(() => {
     const m = new Map<string, string[]>();
-    for (const k of Object.keys(pending)) {
+    for (const k of new Set([...Object.keys(pending), ...Object.keys(ecomPending ?? {})])) {
       const at = k.indexOf("|");
       const u = k.slice(0, at);
       if (!m.has(u)) m.set(u, []);
       m.get(u)!.push(k.slice(at + 1));
     }
     return new Map([...m].map(([u, list]) => [u, list.sort().join(",")]));
-  }, [pending]);
+  }, [pending, ecomPending]);
 
   const body = useMemo(() => {
     let r = -1;
@@ -787,6 +823,7 @@ export function ExcelGrid(p: Props) {
               leaves={p.leaves}
               leaveLabels={p.leaveLabels}
               noteDays={noteDaysByUser.get(e.id) ?? ""}
+              ecomDays={ecomByUser.get(e.id) ?? ""}
             />
           </tr>,
         );
@@ -794,7 +831,7 @@ export function ExcelGrid(p: Props) {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- วาดใหม่เมื่อข้อมูล/กลุ่มเปลี่ยนเท่านั้น
-  }, [groups, collapsed, grid, changedByUser, counts, defs, dates, rows, dragGroup, empDrag, p.onReorderEmps, holidayMap, p.absent, p.leaves, p.leaveLabels, noteDaysByUser]);
+  }, [groups, collapsed, grid, changedByUser, counts, defs, dates, rows, dragGroup, empDrag, p.onReorderEmps, holidayMap, p.absent, p.leaves, p.leaveLabels, noteDaysByUser, ecomByUser]);
 
   const allEmps = useMemo(() => groups.flatMap((g) => g.emps), [groups]);
   const S = boxes.sel;

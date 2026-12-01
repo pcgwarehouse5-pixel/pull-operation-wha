@@ -11,9 +11,10 @@ import { ShiftTools, type ToolKey } from "@/components/shifts/ShiftTools";
 import { ExcelGrid, GridHelp, type Group } from "@/components/shifts/ExcelGrid";
 import { errText, fetchAll, sb } from "@/lib/supabase";
 import { fetchPagesFast } from "@/lib/fetch-pages";
-import { mergeMembers, sortByMembers } from "@/lib/shift-grid";
+import { mergeMembers, otDayKind, sortByMembers } from "@/lib/shift-grid";
 import { LEAVE_PERIOD_TEXT, leaveDayMap, leaveOnDay, pendingLeaveDays, type DayLeave, type LeaveSpan } from "@/lib/shift-leave";
 import { absentSummary } from "@/lib/shift-absent";
+import { ECOM_COLOR, ECOM_OT_COLOR, ecomBlock, ecomColor, ecomTurnOn, mergeEcom, parseEcomRule, type EcomRule } from "@/lib/shift-ecom";
 import { AbsentSummary } from "@/components/shifts/AbsentSummary";
 import { useOptions } from "@/lib/useOptions";
 import { shortDay, thaiDateTime } from "@/lib/format";
@@ -98,6 +99,12 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
   // หมายเหตุรายช่อง (คลิกขวา → หมายเหตุ) · key = keyOf(user_id, date)
   const [notes, setNotes] = useState<Map<string, string>>(new Map());
   const noteReq = useRef(0);
+  // งาน ECOM (เฉพาะคลังและตำแหน่งในค่าตั้งค่า shifts.ecom): แตะช่องแล้วกดบันทึก · key = keyOf(user_id, date)
+  const [ecomRule, setEcomRule] = useState<EcomRule | null>(null);
+  const [ecomBase, setEcomBase] = useState<Map<string, string>>(new Map());
+  const [ecomPending, setEcomPending] = useState<Record<string, string | null>>({});
+  const [ecomMode, setEcomMode] = useState(false);
+  const ecomReq = useRef(0);
   const leaveLabels = useMemo(
     () => new Map((demo ? demo.PREVIEW_LEAVE_TYPES : (opts.leave_type ?? [])).map((o) => [o.value, o.label])),
     [demo, opts.leave_type],
@@ -106,7 +113,8 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
   const defs = useMemo(() => new Map((opts.shift_type ?? []).map((o) => [o.value, shiftDef(o)])), [opts.shift_type]);
   const activeDefs = useMemo(() => (opts.shift_type ?? []).filter((o) => o.is_active).map(shiftDef), [opts.shift_type]);
   const posOrder = useMemo(() => new Map((opts.position ?? []).map((o, i) => [o.value, i])), [opts.position]);
-  const nChanges = Object.keys(pending).length;
+  const nEcom = Object.keys(ecomPending).length;
+  const nChanges = Object.keys(pending).length + nEcom;
 
   // soft = กลับมาหน้าเดิม ช่วงเดิม: แสดงตารางทันที ไม่ทิ้งงานที่แก้ค้าง แล้วอัปเดตข้อมูลอยู่เบื้องหลัง
   const load = useCallback(async (soft = false) => {
@@ -114,6 +122,7 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
     if (!soft) {
       setEmps(null);
       setPending({});
+      setEcomPending({});
       undoStack.current = [];
       redoStack.current = [];
       setSource("manual");
@@ -182,6 +191,42 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
           if (ntReq === noteReq.current) setNotes((prev) => keepSameMap(prev, new Map(list.map((n) => [keyOf(n.user_id, n.work_date), n.note]))));
         } catch {
           if (ntReq === noteReq.current) setMsg({ tone: "warning", text: "โหลดหมายเหตุในตารางกะไม่สำเร็จ ลองรีเฟรชหน้า" });
+        }
+      })();
+    // งาน ECOM โหลดแยก (ตารางกะปกติเท่านั้น)
+    const ecReq = ++ecomReq.current;
+    if (scope === "staff")
+      (async () => {
+        try {
+          let rule: EcomRule;
+          let list: { user_id: string; work_date: string; task: string }[];
+          if (demo) {
+            rule = parseEcomRule(demo.PREVIEW_ECOM_RULE);
+            list = demo.previewEcom(viewDates);
+          } else {
+            const [s, l] = await Promise.all([
+              sb().from("app_settings").select("value").eq("key", "shifts.ecom").lte("effective_from", today).order("effective_from", { ascending: false }).limit(1).maybeSingle(),
+              fetchAll<{ user_id: string; work_date: string; task: string }>((f, t) =>
+                sb()
+                  .from("shift_ecom")
+                  .select("user_id, work_date, task, profiles!inner()")
+                  .eq("profiles.warehouse_id", wh)
+                  .gte("work_date", from)
+                  .lt("work_date", to)
+                  .order("user_id")
+                  .order("work_date")
+                  .range(f, t),
+              ),
+            ]);
+            rule = parseEcomRule((s.data as { value?: unknown } | null)?.value);
+            list = l;
+          }
+          if (ecReq !== ecomReq.current) return;
+          setEcomRule(rule);
+          const next = new Map(list.map((x) => [keyOf(x.user_id, x.work_date), x.task]));
+          setEcomBase((prev) => keepSameMap(prev, next));
+        } catch {
+          if (ecReq === ecomReq.current) setMsg({ tone: "warning", text: "โหลดงาน ECOM ไม่สำเร็จ ลองรีเฟรชหน้า" });
         }
       })();
     // วันลาโหลดแยก: ถ้าโหลดไม่ได้ ตารางกะยังใช้ได้ แต่ต้องบอกผู้ใช้ เพราะช่องจะไม่ขึ้นว่าลา
@@ -310,6 +355,9 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
     [demo],
   );
   const holidayMap = useMemo(() => new Map(holidays.map((h) => [h.holiday_date, h.name])), [holidays]);
+  const ecom = useMemo(() => mergeEcom(ecomBase, ecomPending), [ecomBase, ecomPending]);
+  const whCode = visible.find((w) => w.id === wh)?.code ?? "";
+  const ecomOn = !lead && canEdit && !!ecomRule?.warehouses.includes(whCode) && ecomRule.tasks.size > 0;
   const dayInMonth = viewDates.includes(day) ? day : viewDates[0];
   const multiMonth = viewMonths.length > 1;
   const isPublished = (m: string) => statuses[m]?.status === "published";
@@ -321,6 +369,42 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
     },
     [leaves, grid, defs, holidayMap],
   );
+
+  /* แตะช่องในโหมดมอบหมาย ECOM: แตะซ้ำ = ยกเลิก · ลากคลุมได้หลายช่อง ช่องที่มอบหมายไม่ได้ถูกข้าม */
+  function tapEcom(cells: { emp: Emp; date: string }[]) {
+    if (!ecomRule) return;
+    const today = todayIso();
+    const ok: { key: string; task: string }[] = [];
+    let why = "";
+    for (const { emp, date } of cells) {
+      const def = defs.get(grid[emp.id]?.[date]?.shift_code ?? "");
+      const key = keyOf(emp.id, date);
+      const block = ecomBlock({ position: emp.position, working: !!def?.working, date, onLeave: leaveFor(emp.id, date)?.period === "full" }, ecomRule, today);
+      if (block) why = block;
+      else ok.push({ key, task: ecomRule.tasks.get((emp.position ?? "").trim())! });
+    }
+    if (!ok.length) return setMsg({ tone: "warning", text: `มอบหมาย ECOM ไม่ได้: ${why}` });
+    const on = ecomTurnOn(ok.map((x) => ecom.has(x.key)));
+    setEcomPending((prev) => {
+      const next = { ...prev };
+      for (const { key, task } of ok) {
+        const want = on ? (ecomBase.get(key) ?? task) : null;
+        if ((ecomBase.get(key) ?? null) === want) delete next[key];
+        else next[key] = want;
+      }
+      return next;
+    });
+    const skipped = cells.length - ok.length;
+    setMsg(skipped ? { tone: "warning", text: `${on ? "มอบหมาย" : "ยกเลิก"} ECOM ${ok.length} ช่อง · ข้าม ${skipped} ช่อง (${why})` } : null);
+  }
+  const ecomInView = useMemo(() => {
+    let n = 0;
+    for (const [k] of ecom) {
+      const [u, d] = k.split("|");
+      if (defs.get(grid[u]?.[d]?.shift_code ?? "")?.working) n++;
+    }
+    return n;
+  }, [ecom, grid, defs]);
 
   // คนที่แสดงในตาราง: ยังทำงานอยู่และไม่ได้ตั้ง "ไม่แสดงในตารางกะ" + คนที่มีกะในเดือนนี้อยู่แล้ว
   const roster = useMemo(
@@ -439,6 +523,8 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
     if (demo) {
       setBase(grid);
       setPending({});
+      setEcomBase(ecom);
+      setEcomPending({});
       return setMsg({ tone: "success", text: "โหมดดูดีไซน์: ไม่ได้บันทึกจริง" });
     }
     // บันทึกทีละเดือน: ประวัติและการย้อนกลับเก็บแยกรายเดือน
@@ -464,14 +550,32 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
       total += Number(data ?? 0);
       Object.assign(saved, part.pending);
     }
+    // งาน ECOM บันทึกหลังกะ (ช่องต้องเป็นกะทำงานแล้ว) · ช่องที่เปลี่ยนเป็นวันหยุดในรอบเดียวกัน ระบบยกเลิกให้เอง
+    let ecomSaved = 0;
+    const ecomRows = Object.entries(ecomPending)
+      .map(([k, v]) => ({ user_id: k.split("|")[0], work_date: k.split("|")[1], on: !!v }))
+      .filter((r) => !r.on || defs.get(grid[r.user_id]?.[r.work_date]?.shift_code ?? "")?.working);
+    for (let i = 0; i < ecomRows.length; i += 1000) {
+      const { data, error } = await sb().rpc("set_shift_ecom", { p_wh: wh, p_rows: ecomRows.slice(i, i + 1000) });
+      if (error) {
+        setBusy(false);
+        setBase(mergeGrid(base, saved));
+        pendingRef.current = {};
+        setPending({});
+        undoStack.current = [];
+        redoStack.current = [];
+        return setMsg({ tone: "error", text: `${total ? `บันทึกกะแล้ว ${total} ช่อง แต่` : ""}บันทึกงาน ECOM ไม่สำเร็จ: ${errText(error)}` });
+      }
+      ecomSaved += Number(data ?? 0);
+    }
     setBusy(false);
-    const changed = parts.map((x) => x.month);
+    const changed = [...new Set([...parts.map((x) => x.month), ...ecomRows.map((r) => r.work_date.slice(0, 7))])].sort();
     const live = changed.filter(isPublished).map(thaiMonthLabel);
     const draft = changed.filter((m) => !isPublished(m)).map(thaiMonthLabel);
     await load();
     setMsg({
       tone: "success",
-      text: `บันทึกแล้ว ${total} ช่อง${live.length ? ` · ${live.join(", ")} ประกาศแล้ว ${audience}เห็นทันที` : ""}${multiMonth && draft.length ? ` · ${draft.join(", ")} ยังเป็นร่าง` : ""}`,
+      text: `บันทึกแล้ว ${[total || !ecomSaved ? `${total} ช่อง` : "", ecomSaved ? `งาน ECOM ${ecomSaved} ช่อง` : ""].filter(Boolean).join(" · ")}${live.length ? ` · ${live.join(", ")} ประกาศแล้ว ${audience}เห็นทันที` : ""}${multiMonth && draft.length ? ` · ${draft.join(", ")} ยังเป็นร่าง` : ""}`,
     });
   }
 
@@ -625,25 +729,58 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
             </select>
             <input className={`${inputCls} !min-h-11 !w-40 flex-1 sm:!flex-none`} placeholder="ค้นหาชื่อ/รหัส" value={q} onChange={(e) => setQ(e.target.value)} aria-label="ค้นหา" />
             {canEdit && (
-            <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
+            <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
                 <Button
                   size="sm"
                   variant={editing ? "primary" : "secondary"}
                   className="flex-1 sm:flex-none"
                   onClick={() => {
                     setEditing(!editing);
+                    setEcomMode(false);
                     setBrush(null);
                     setView("month");
                   }}
                 >
                   {editing ? "เสร็จการแก้ไข" : "แก้ไขกะ"}
                 </Button>
+                {ecomOn && (
+                  <Button
+                    size="sm"
+                    variant={ecomMode ? "primary" : "secondary"}
+                    className="flex-1 sm:flex-none"
+                    aria-pressed={ecomMode}
+                    disabled={!emps}
+                    onClick={() => {
+                      setEcomMode(!ecomMode);
+                      setEditing(false);
+                      setBrush(null);
+                      setView("month");
+                    }}
+                  >
+                    {ecomMode ? "เสร็จมอบหมาย" : "มอบหมายงาน ECOM"}
+                  </Button>
+                )}
                 <Button size="sm" variant="secondary" className="flex-1 sm:flex-none" disabled={!emps} onClick={() => setTool("menu")}>
                   <Icon name="tool" size={18} /> เครื่องมือ
                 </Button>
             </div>
             )}
           </div>
+
+          {/* โหมดมอบหมายงาน ECOM */}
+          {ecomMode && ecomOn && (
+            <Card className="mb-3 !p-3">
+              <p className="text-[15px] font-semibold">แตะช่องเวลาเพื่อมอบหมายงาน ECOM · แตะซ้ำ = ยกเลิก · เสร็จแล้วกด &quot;บันทึก&quot;</p>
+              <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-muted">
+                {[...new Set(ecomRule!.tasks.values())].map((task) => (
+                  <li key={task}>
+                    <b className="text-ink">{[...ecomRule!.tasks].filter(([, v]) => v === task).map(([k]) => k).join(" / ")}</b> = {task}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-[13px] text-muted">บนคอมลากคลุมหลายช่องได้ · ใช้ตัวกรองตำแหน่งด้านบนเพื่อดูเฉพาะบางตำแหน่ง · แตะได้เฉพาะกะทำงาน ตั้งแต่วันนี้เป็นต้นไป</p>
+            </Card>
+          )}
 
           {/* แปรงทาสี: เลือกกะแล้วแตะช่อง */}
           {editing && (
@@ -700,6 +837,12 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
                 <span className="rounded bg-white px-1.5 py-0.5 text-[13px] text-black">ดูสรุป</span>
               </button>
             )}
+            {ecomInView > 0 && (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <span className="inline-flex h-6 items-center rounded-md px-1.5 text-[12px] font-bold" style={{ background: ECOM_COLOR.bg, color: ECOM_COLOR.text }}>ECOM</span>
+                {multiMonth ? "ช่วงนี้" : "เดือนนี้"} {ecomInView} คน-วัน
+              </span>
+            )}
             {leaveInView > 0 && (
               <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                 <span className="inline-flex h-6 items-center rounded-md bg-white px-1.5 text-[12px] font-bold text-black ring-2 ring-black ring-inset">ลา</span>
@@ -739,6 +882,9 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
                 onMessage={(tone, text) => setMsg({ tone, text })}
                 notes={notes}
                 onNote={canEdit ? saveNote : undefined}
+                ecom={ecom}
+                ecomPending={ecomPending}
+                onEcom={ecomMode && ecomOn ? tapEcom : undefined}
                 absent={absent}
                 leaves={leaves}
                 leaveLabels={leaveLabels}
@@ -746,11 +892,21 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
               <GridHelp />
             </>
           ) : (
-            <DayView emps={shown} dates={viewDates} day={dayInMonth} setDay={setDay} grid={grid} defs={defs} holidayMap={holidayMap} absent={absent} leaveFor={leaveFor} leaveLabels={leaveLabels} />
+            <DayView emps={shown} dates={viewDates} day={dayInMonth} setDay={setDay} grid={grid} defs={defs} holidayMap={holidayMap} absent={absent} leaveFor={leaveFor} leaveLabels={leaveLabels} ecom={ecom} />
           )}
 
           <Legend defs={activeDefs} grid={grid} />
           <DayColorLegend />
+          {ecomOn && (
+            <ul className="mt-1.5 flex flex-col gap-1.5 px-1 text-[13px] leading-snug text-muted" aria-label="ความหมายของสีงาน ECOM">
+              {([[ECOM_COLOR, "ฟ้า ตัวแดง = มอบหมายงาน ECOM (หมายเหตุดูได้เมื่อชี้ที่ช่อง)"], [ECOM_OT_COLOR, "เขียวสว่าง ตัวน้ำเงิน = มาทำงานวันหยุด ได้ OT และมอบหมายงาน ECOM"]] as const).map(([c, d]) => (
+                <li key={d} className="flex items-start gap-2">
+                  <span className="num inline-flex h-7 w-10 shrink-0 flex-col items-center justify-center rounded-md text-[11px] leading-none font-bold" style={{ background: c.bg, color: c.text }}>8<span className="text-[8px]">ECOM</span></span>
+                  <span className="min-w-0 pt-1">{d}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="mt-1.5 flex items-start gap-2 px-1 text-[13px] leading-snug text-muted">
             <span className="inline-flex h-7 w-10 shrink-0 items-center justify-center rounded-md bg-white text-[13px] font-bold text-black ring-2 ring-black ring-inset">ลา</span>
             <p className="min-w-0 pt-1">ลาที่อนุมัติแล้ว ในช่องบอกประเภท เช่น ป่วย กิจ พักร้อน · ลาเช้า/ลาบ่าย = ครึ่งวัน · ลาเต็มวันไม่นับในจำนวนคนทำงาน</p>
@@ -769,7 +925,7 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
             <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 px-3 lg:bottom-4 lg:left-64">
               <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-2xl bg-ink px-4 py-3 text-white shadow-2xl">
                 <span className="flex-1 text-[15px]">แก้ไขแล้ว {nChanges} ช่อง ยังไม่บันทึก</span>
-                <Button size="sm" variant="ghost" className="!text-white" onClick={() => (setPending({}), setSource("manual"), (undoStack.current = []), (redoStack.current = []))} disabled={busy}>
+                <Button size="sm" variant="ghost" className="!text-white" onClick={() => (setPending({}), setEcomPending({}), setSource("manual"), (undoStack.current = []), (redoStack.current = []))} disabled={busy}>
                   ยกเลิก
                 </Button>
                 <Button size="sm" onClick={save} disabled={busy}>
@@ -847,8 +1003,9 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
 
 // ---------- มุมมองรายวัน (เหมาะกับมือถือ) ----------
 function DayView({
-  emps, dates, day, setDay, grid, defs, holidayMap, absent, leaveFor, leaveLabels,
+  emps, dates, day, setDay, grid, defs, holidayMap, absent, leaveFor, leaveLabels, ecom,
 }: {
+  ecom: Map<string, string>;
   leaveFor: (id: string, d: string) => DayLeave | null;
   leaveLabels: Map<string, string>;
   emps: Emp[];
@@ -932,6 +1089,12 @@ function DayView({
                   return (
                     <li key={e.id} className="flex items-center gap-2 py-1.5">
                       <span className="min-w-0 flex-1 truncate">{empName(e)}</span>
+                      {!lv && def?.working && ecom.get(keyOf(e.id, day)) && (
+                        <span className="shrink-0 rounded-md px-2 py-0.5 text-[13px] font-bold" style={(() => {
+                          const c = ecomColor(otDayKind(grid[e.id]?.[day], def, holidayMap.has(day)));
+                          return { background: c.bg, color: c.text };
+                        })()}>{ecom.get(keyOf(e.id, day))}</span>
+                      )}
                       {lv ? (
                         <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[13px] font-bold text-black ring-2 ring-black ring-inset">
                           ลา{leaveLabels.get(lv.type) ?? lv.type}{lv.period !== "full" ? ` (${LEAVE_PERIOD_TEXT[lv.period]})` : ""}

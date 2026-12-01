@@ -9,6 +9,7 @@ import { Icon } from "@/components/Icon";
 import { Puinun } from "@/components/Puinun";
 import { InstallApp } from "@/components/pwa/InstallApp";
 import { MySummary } from "@/components/home/MySummary";
+import { MyEcom } from "@/components/home/MyEcom";
 import { navFor, type NavItem } from "@/lib/nav";
 import { sb } from "@/lib/supabase";
 import { isGlobal, isSupervisorUp, noTimekeeping } from "@/lib/types";
@@ -103,6 +104,7 @@ export default function HomePage() {
       <InstallApp compact />
 
       {/* สรุปของฉัน: ตำแหน่งวันนี้ OT วันลา (คนที่ลงเวลา) */}
+      {timekeep && <MyEcom />}
       {timekeep && <MySummary />}
 
       {/* งานรอดำเนินการ (หัวหน้างานขึ้นไป) */}

@@ -27,6 +27,15 @@ export async function attendanceOf(as: ViewAs | null, from: string, to: string):
   return { data: p.role === "employee" ? hideUnpublished(rows, await publishedMonths(p.id, from, to)) : rows, error: null };
 }
 
+/** งาน ECOM ที่หัวหน้ามอบหมาย (เฉพาะเดือนที่ประกาศแล้ว) วันที่ → ข้อความ */
+export async function ecomOf(as: ViewAs | null, userId: string, from: string, to: string): Promise<Map<string, string>> {
+  const { data } = await sb().from("shift_ecom").select("work_date, task").eq("user_id", userId).gte("work_date", from).lte("work_date", to).order("work_date");
+  const rows = (data ?? []) as { work_date: string; task: string }[];
+  if (!rows.length) return new Map();
+  const ok = as && as.profile.role === "employee" ? await publishedMonths(userId, from, to) : null;
+  return new Map(rows.filter((r) => !ok || ok.has(r.work_date.slice(0, 7))).map((r) => [r.work_date, r.task]));
+}
+
 export async function otOf(as: ViewAs | null, from: string, to: string): Promise<Res<OtRow>> {
   if (!as) {
     const { data, error } = await sb().rpc("my_ot", { p_from: from, p_to: to });

@@ -13,6 +13,8 @@ import { fetchAll, sb } from "@/lib/supabase";
 import { useOptions } from "@/lib/useOptions";
 import { addMonths, currentMonth, fmtMinutes, monthDates, shiftDef, shiftTimeText, todayIso, weekday, type ShiftDef } from "@/lib/shifts";
 import { OT_DAY_COLOR, otDayKind } from "@/lib/shift-grid";
+import { ecomColor, ecomTextKey } from "@/lib/shift-ecom";
+import { ecomOf } from "@/lib/my-data";
 import { localizeError, useI18n, type Fmt, type T } from "@/i18n";
 
 type TeamRow = { user_id: string; first_name_th: string; nickname: string | null; position: string | null; work_date: string; shift_code: string; holiday_work: "OFF" | "HOL" | null };
@@ -27,6 +29,7 @@ export default function MyShiftsPage() {
   const [rows, setRows] = useState<TeamRow[] | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [published, setPublished] = useState(false);
+  const [ecom, setEcom] = useState<Map<string, string>>(new Map()); // งาน ECOM ที่หัวหน้ามอบหมาย
   const [day, setDay] = useState(todayIso);
   const [err, setErr] = useState("");
 
@@ -39,15 +42,18 @@ export default function MyShiftsPage() {
       setRows(demo.previewTeam(dates, me.id));
       setHolidays(demo.PREVIEW_HOLIDAYS.filter((h) => h.holiday_date >= from && h.holiday_date < to));
       setPublished(true);
+      setEcom(new Map(demo.previewEcom(dates).filter((x) => x.user_id === "preview-me").map((x) => [x.work_date, x.task])));
       return;
     }
     try {
-      const [team, hol, st] = await Promise.all([
+      const [team, hol, st, ec] = await Promise.all([
         fetchAll<TeamRow>((f, tt) => sb().rpc("team_schedule", { p_month: from }).eq("user_id", me.id).range(f, tt)), // เฉพาะกะของฉัน
         sb().from("holidays").select("holiday_date, name").gte("holiday_date", from).lt("holiday_date", to).order("holiday_date"),
         // ประกาศแล้วหรือยัง: ดูตามตารางของฉัน (ปกติ หรือ หัวหน้าคลัง) · 1 เดือนมี 2 แถว (ตารางปกติ + ตารางหัวหน้าคลัง)
         me.warehouse_id ? sb().rpc("is_published_for", { p_user: me.id, p_date: from }) : Promise.resolve({ data: false }),
+        ecomOf(viewAs, me.id, from, dates[dates.length - 1]),
       ]);
+      setEcom(ec);
       // มุมมองพนักงาน: เดือนที่ยังไม่ประกาศ เจ้าตัวไม่เห็น จึงไม่แสดงเหมือนกัน
       setRows(viewAs && me.role === "employee" && st.data !== true ? [] : team);
       setHolidays((hol.data ?? []) as Holiday[]);
@@ -109,15 +115,16 @@ export default function MyShiftsPage() {
                 const def = r ? defs.get(r.shift_code) : undefined;
                 const hol = holidayMap.get(d);
                 const otDay = otDayKind(r, def, !!hol); // มาทำงานวันหยุด (ได้ OT): เขียวสว่าง ตัวแดง
-                const color = otDay ? OT_DAY_COLOR[otDay] : { bg: def?.bg ?? "#94a3b8", text: def?.text ?? "#fff" };
+                const task = def?.working ? ecom.get(d) : undefined; // งาน ECOM: ฟ้าตัวแดง · OT = เขียวตัวน้ำเงิน
+                const color = task ? ecomColor(otDay) : otDay ? OT_DAY_COLOR[otDay] : { bg: def?.bg ?? "#94a3b8", text: def?.text ?? "#fff" };
                 return (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setDay(d)}
                     aria-pressed={d === selected}
-                    aria-label={`${fmt.day(d)} ${r ? shiftTimeText(def) || def?.label || r.shift_code : t("ms.noShift")}${hol ? ` ${hol}` : ""}`}
-                    className={`relative flex min-h-14 flex-col items-center justify-center rounded-[10px] text-[12px] transition ${d === selected ? "ring-[3px] ring-brand ring-offset-1" : ""} ${hol && !r ? "bg-[#ede4fe]" : !r ? "bg-paper" : ""}`}
+                    aria-label={`${fmt.day(d)} ${r ? shiftTimeText(def) || def?.label || r.shift_code : t("ms.noShift")}${hol ? ` ${hol}` : ""}${task ? ` ${ecomTextKey(task) ? t(ecomTextKey(task)!) : task}` : ""}`}
+                    className={`relative flex ${task ? "min-h-[74px]" : "min-h-14"} flex-col items-center justify-center rounded-[10px] text-[12px] transition ${d === selected ? "ring-[3px] ring-brand ring-offset-1" : ""} ${hol && !r ? "bg-[#ede4fe]" : !r ? "bg-paper" : ""}`}
                     style={r ? { background: color.bg, color: color.text } : undefined}
                   >
                     <span className={`num text-[15px] leading-none font-bold ${!r && hol ? "text-[#7c3aed]" : ""}`}>{Number(d.slice(8))}</span>
@@ -125,6 +132,7 @@ export default function MyShiftsPage() {
                       <>
                         <span className="num mt-0.5 text-[11px] leading-tight font-semibold">{fmtMinutes(def.start)}</span>
                         <span className="num text-[11px] leading-tight opacity-90">{fmtMinutes(def.end)}</span>
+                        {task && <span className="mt-0.5 text-[11px] leading-none font-bold">ECOM</span>}
                       </>
                     ) : (
                       <span className="mt-0.5 max-w-full truncate px-0.5 leading-none font-semibold">{r ? def?.label || r.shift_code : ""}</span>
@@ -135,7 +143,7 @@ export default function MyShiftsPage() {
               })}
             </div>
           </Card>
-          <DayDetail day={selected} rows={rows} meId={me.id} defs={defs} holiday={holidayMap.get(selected)} t={t} fmt={fmt} />
+          <DayDetail day={selected} rows={rows} meId={me.id} defs={defs} holiday={holidayMap.get(selected)} task={ecom.get(selected)} t={t} fmt={fmt} />
         </>
       )}
     </AppShell>
@@ -143,7 +151,7 @@ export default function MyShiftsPage() {
 }
 
 // รายละเอียดวันที่เลือก: เฉพาะกะของฉัน (ไม่แสดงเพื่อนร่วมคลัง)
-function DayDetail({ day, rows, meId, defs, holiday, t, fmt }: { day: string; rows: TeamRow[]; meId: string; defs: Map<string, ShiftDef>; holiday?: string; t: T; fmt: Fmt }) {
+function DayDetail({ day, rows, meId, defs, holiday, task, t, fmt }: { task?: string; day: string; rows: TeamRow[]; meId: string; defs: Map<string, ShiftDef>; holiday?: string; t: T; fmt: Fmt }) {
   const mine = rows.find((r) => r.work_date === day && r.user_id === meId);
 
   return (
@@ -154,12 +162,14 @@ function DayDetail({ day, rows, meId, defs, holiday, t, fmt }: { day: string; ro
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <ShiftTimeChip big code={mine.shift_code} def={defs.get(mine.shift_code)} color={(() => {
               const k = otDayKind(mine, defs.get(mine.shift_code), !!holiday);
+              if (task && defs.get(mine.shift_code)?.working) return ecomColor(k);
               return k ? OT_DAY_COLOR[k] : undefined;
             })()} />
             {(() => {
               const k = otDayKind(mine, defs.get(mine.shift_code), !!holiday);
               return k && <Badge tone="amber">{k === "HOL" ? t("ms.holWork") : t("ms.offWork")}</Badge>;
             })()}
+            {task && defs.get(mine.shift_code)?.working && <p className="w-full text-[17px] font-bold text-[#c00000]">{t("ms.note")}: {ecomTextKey(task) ? t(ecomTextKey(task)!) : task}</p>}
           </div>
         ) : (
           <p className="mt-1 text-lg font-semibold">{t("ms.noShift")}</p>

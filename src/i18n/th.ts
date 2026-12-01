@@ -345,6 +345,11 @@ export const th = {
   "ms.me": "(ฉัน)",
   "ms.holWork": "ทำงานวันนักขัตฤกษ์",
   "ms.offWork": "ทำงานวันหยุดประจำสัปดาห์",
+  "ms.note": "หมายเหตุ",
+  "ec.title": "งาน ECOM ที่หัวหน้ามอบหมาย",
+  "ec.today": "วันนี้",
+  "ec.fill": "เติมงาน ECOM",
+  "ec.check": "เช็คงาน ECOM",
 
   // ---------- ลางาน ----------
   "lv.title": "ลางาน",
@@ -429,6 +434,8 @@ export const th = {
   "ntk.auto_check_in": "ระบบลงเวลาเข้างานให้อัตโนมัติ",
   "ntk.absent_streak": "พนักงานขาดงานติดต่อกัน",
   "ntk.ot_pending": "มี OT รออนุมัติ",
+  "ntk.ecom": "งาน ECOM ที่หัวหน้ามอบหมาย",
+  "ntk.ecom_off": "ยกเลิกงาน ECOM",
   "ntk.pull_booked": "คุณถูกจองไปช่วยงาน",
   "ntk.pull_cancelled": "ยกเลิกการไปช่วยงาน",
   "ntk.pull_source": "พนักงานถูกดึงไปช่วยคลังอื่น",
