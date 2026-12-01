@@ -18,7 +18,7 @@ import { TimesheetFormFields } from "./TimesheetFormFields";
 
 type Setting = { key: string; effective_from: string; value: unknown; note: string | null; created_at: string };
 type Kind = "number" | "quota" | "types" | "rates" | "steps" | "dilrules" | "date" | "time" | "tsform" | "permin" | "fields";
-type FieldDef = { k: string; label: string; max: number; codes?: boolean };
+type FieldDef = { k: string; label: string; max: number; codes?: boolean; tag?: string };
 type Opt = { value: string; label: string };
 type Meta = { key: string; label: string; unit?: string; hint: string; kind: Kind; min?: number; max?: number; source?: "leave" | "employment" | "position" | "warehouse"; group: string; fields?: FieldDef[] };
 type Rates = Record<string, { workday?: number; holiday_normal?: number; holiday_ot?: number }>;
@@ -81,6 +81,16 @@ const META: Meta[] = [
     ],
   },
   { group: "ใบลงเวลา", key: "timesheet.form", label: "ข้อความในฟอร์มใบลงเวลา (MOU / คนงานรายวัน / คนไทย)", hint: "ใช้ตอนพิมพ์ใบลงเวลาในหน้ารายงาน · ชื่อบริษัท ชื่อฟอร์ม หมายเหตุท้ายฟอร์ม และ ฝ่าย/แผนก กับ UL ของแต่ละคลัง", kind: "tsform" },
+  {
+    group: "ใบลงเวลา", key: "timesheet.people", label: "พนักงานที่ใช้ฟอร์มใบลงเวลาต่างจากประเภทของตัวเอง", kind: "fields",
+    hint: "ใส่รหัสพนักงาน คั่นด้วยจุลภาค · มีผลแค่แบบฟอร์มที่พิมพ์ ไม่เปลี่ยนประเภทพนักงาน อัตรา OT หรือเงิน",
+    fields: [
+      { k: "mou", label: "ใช้ฟอร์ม MOU", max: 1000, tag: "ฟอร์ม MOU" },
+      { k: "daily", label: "ใช้ฟอร์มคนงานรายวัน", max: 1000, tag: "ฟอร์มคนงานรายวัน" },
+      { k: "thai", label: "ใช้ฟอร์มคนไทย (เต็มเดือน)", max: 1000, tag: "ฟอร์มคนไทย" },
+      { k: "thai15", label: "ใช้ฟอร์มคนไทย แต่พิมพ์รอบ 15 วัน (1–15 / 16–สิ้นเดือน)", max: 1000, tag: "ฟอร์มคนไทย รอบ 15 วัน" },
+    ],
+  },
   { group: "แจ้งเตือน", key: "notify.missing_in_minutes", label: "กะเริ่มแล้วกี่นาทียังไม่ลงเวลา จึงแจ้งเตือนพนักงาน", unit: "นาที", hint: "", kind: "number", min: 5, max: 240 },
   { group: "แจ้งเตือน", key: "notify.absent_streak_days", label: "ขาดงานติดต่อกันกี่วันทำงาน จึงแจ้งหัวหน้า/แอดมิน", unit: "วัน", hint: "เป็นการแจ้งให้ตรวจสอบเท่านั้น ไม่ได้ทำให้พ้นสภาพพนักงาน", kind: "number", min: 1, max: 14 },
   { group: "แจ้งเตือน", key: "notify.daily_hour", label: "เวลาส่งสรุปประจำวัน (ขาดงานติดต่อกัน / OT รออนุมัติ)", unit: "นาฬิกา", hint: "", kind: "number", min: 0, max: 23 },
@@ -112,6 +122,7 @@ export function RulesManager() {
         { key: "diligence.rules", effective_from: "2000-01-01", value: { absent: true, late: true, no_punch: true, leave_types: ["sick", "personal"] }, note: null, created_at: "" },
         { key: "travel.rate_per_day", effective_from: "2000-01-01", value: 30, note: null, created_at: "" },
         { key: "timesheet.form", effective_from: "2000-01-01", value: demo.PREVIEW_TIMESHEET_FORM, note: null, created_at: "" },
+        { key: "timesheet.people", effective_from: "2000-01-01", value: demo.PREVIEW_TIMESHEET_PEOPLE_FORMS, note: null, created_at: "" },
       ]);
     }
     const { data, error } = await sb().from("app_settings").select("key, effective_from, value, note, created_at").order("key").order("effective_from", { ascending: false });
@@ -152,7 +163,10 @@ export function RulesManager() {
       }
       case "fields": {
         const o = (v ?? {}) as Record<string, unknown>;
-        return (m.fields ?? []).slice(0, 4).map((fd) => (fd.codes ? codesText(o[fd.k]) : String(o[fd.k] ?? ""))).filter(Boolean).join(" · ") || "-";
+        return (m.fields ?? []).slice(0, 4).map((fd) => {
+          const t = fd.codes ? codesText(o[fd.k]) : String(o[fd.k] ?? "");
+          return t && fd.tag ? `${fd.tag}: ${t}` : t;
+        }).filter(Boolean).join(" · ") || "-";
       }
       case "tsform": {
         const f = parseForm(v);

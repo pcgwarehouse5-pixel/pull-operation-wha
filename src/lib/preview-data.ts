@@ -189,7 +189,7 @@ export function previewAttendance(dates: string[], userId: string, today: string
 }
 
 export function previewTeamAttendance(dates: string[], today: string) {
-  const people = [["p1", "D0001", "ผู้ทดลอง", "หนึ่ง", "RT"], ["p2", "D0002", "ทดสอบ", null, "Checker"], ["preview-me", "DEMO01", "ผู้ใช้", "เดโม", "RT"], ["pe1", "D0011", "อีคอม", "เอ", "Picker Ecommerce"], ["pe2", "D0012", "แพ็ก", "บี", "Checker Ecommerce"]] as const;
+  const people = [["p1", "D0001", "ผู้ทดลอง", "หนึ่ง", "RT"], ["p2", "D0002", "ทดสอบ", null, "Checker"], ["preview-me", "DEMO01", "ผู้ใช้", "เดโม", "RT"], ["pe1", "D0011", "อีคอม", "เอ", "Picker Ecommerce"], ["pe2", "D0012", "แพ็ก", "บี", "Checker Ecommerce"], ["pe3", "D0013", "รายเดือน", "ซี", "Picker Ecommerce"]] as const;
   return people.flatMap(([id, code, first, nick, pos], k) =>
     previewAttendance(dates, id, today).map((r, i) => ({
       ...r,
@@ -349,6 +349,7 @@ export const PREVIEW_TIMESHEET_FORM = {
   thai: { company: "บริษัท ตัวอย่าง จำกัด [000]", title: "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา ทำงานวันหยุด และล่วงเวลาวันหยุด", notes: ["รอบการทำงานปกติ (ตัวอย่างหมายเหตุ บรรทัดที่ 1)", "การทำงานล่วงเวลา 1 สัปดาห์ ไม่เกิน 36 ชั่วโมง"] },
   wh: { WH5: { mou_dept: "คลังสินค้า5", mou_ul: "000", thai_dept: "แผนกคลังสินค้า 5", thai_ul: "000.000" } },
 };
+export const PREVIEW_TIMESHEET_PEOPLE_FORMS = { mou: "", daily: "", thai: "", thai15: "D0013" };
 export function previewTimesheetPeople() {
   return [
     { id: "p1", employee_code: "D0001", title: "นาย", first_name_th: "ผู้ทดลอง", last_name_th: "ตัวอย่าง", position: "RT", salary_code: "S0001", employment_type: "monthly_employee" },
@@ -356,6 +357,7 @@ export function previewTimesheetPeople() {
     { id: "preview-me", employee_code: "DEMO01", title: null, first_name_th: "ผู้ใช้", last_name_th: "ตัวอย่าง", position: "RT", salary_code: null, employment_type: "mou" },
     { id: "pe1", employee_code: "D0011", title: "นางสาว", first_name_th: "อีคอม", last_name_th: "ตัวอย่าง", position: "Picker Ecommerce", salary_code: "S0011", employment_type: "daily_worker" },
     { id: "pe2", employee_code: "D0012", title: "นาย", first_name_th: "แพ็ก", last_name_th: "ตัวอย่าง", position: "Checker Ecommerce", salary_code: "S0012", employment_type: "monthly_employee" },
+    { id: "pe3", employee_code: "D0013", title: "นาย", first_name_th: "รายเดือน", last_name_th: "รอบสิบห้าวัน", position: "Picker Ecommerce", salary_code: "S0013", employment_type: "monthly_worker" },
   ];
 }
 

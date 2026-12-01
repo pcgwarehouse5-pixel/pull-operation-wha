@@ -34,7 +34,7 @@ export function filterOptions(members: Member[]): { groups: FilterOption[]; posi
 
 /** จำนวนคนตามตัวกรอง แยกฟอร์ม */
 export function kindCounts(filter: string, members: Member[]): Record<FormKind, number> {
-  const n: Record<FormKind, number> = { mou: 0, daily: 0, thai: 0 };
+  const n: Record<FormKind, number> = { mou: 0, daily: 0, thai: 0, thai15: 0 };
   for (const m of members) if (matchPosition(filter, m.position)) n[m.kind]++;
   return n;
 }

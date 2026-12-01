@@ -40,7 +40,7 @@ test("เลือกตำแหน่งที่อยู่อีกฟอ�
 
 test("มีคนงานรายวัน: นับแยกฟอร์ม ไปฟอร์มที่มีคนมากสุด และอยู่ฟอร์มรายวันต่อได้", () => {
   const ec = [m("Admin Ecommerce", "thai"), m("Checker Ecommerce", "thai"), m("Picker Ecommerce", "daily"), m("RT", "mou")];
-  assert.deepEqual(kindCounts("g:Ecommerce", ec), { mou: 0, daily: 1, thai: 2 });
+  assert.deepEqual(kindCounts("g:Ecommerce", ec), { mou: 0, daily: 1, thai: 2, thai15: 0 });
   assert.equal(kindFor("g:Ecommerce", ec, "mou"), "thai");
   assert.equal(kindFor("g:Ecommerce", ec, "daily"), "daily");
   assert.equal(kindFor("p:Picker Ecommerce", ec, "mou"), "daily");

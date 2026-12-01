@@ -2,12 +2,12 @@
 
 // ช่องกรอกข้อความหัวฟอร์มใบลงเวลา (หน้าตั้งค่า → กฎและอัตรา → ใบลงเวลา)
 import { Field, inputCls } from "./ui";
-import { EMPTY_WH, type FormTexts, type TimesheetForm, type TsKind, type WhTexts } from "@/lib/timesheet";
+import { EMPTY_WH, type FormTexts, type TimesheetForm, type WhTexts } from "@/lib/timesheet";
 
 export function TimesheetFormFields({ value, onChange, warehouses }: { value: TimesheetForm; onChange: (v: TimesheetForm) => void; warehouses: { code: string; name: string }[] }) {
-  const setForm = (k: TsKind, patch: Partial<FormTexts>) => onChange({ ...value, [k]: { ...value[k], ...patch } });
+  const setForm = (k: "mou" | "daily" | "thai", patch: Partial<FormTexts>) => onChange({ ...value, [k]: { ...value[k], ...patch } });
   const setWh = (code: string, patch: Partial<WhTexts>) => onChange({ ...value, wh: { ...value.wh, [code]: { ...EMPTY_WH, ...value.wh[code], ...patch } } });
-  const notes = (k: TsKind) => (
+  const notes = (k: "mou" | "daily" | "thai") => (
     <Field label="หมายเหตุท้ายฟอร์ม (บรรทัดละ 1 ข้อ)">
       <textarea className={`${inputCls} min-h-28`} value={value[k].notes.join("\n")} onChange={(e) => setForm(k, { notes: e.target.value.split("\n").slice(0, 8) })} />
     </Field>

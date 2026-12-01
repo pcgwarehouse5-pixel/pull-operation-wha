@@ -1,7 +1,7 @@
 // ทดสอบการแปลงข้อมูลลงเวลา + OT เป็นแถวใบลงเวลา (ฟอร์ม MOU / คนไทย) ด้วยข้อมูลสมมติ
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY_WH, buildDays, dmy, formOf, halfDays, halfFormHead, hhmm, hrs, monthDays, parseForm, periodLabel, personName, ratesFor, settingAt, totals, unmappedMouRates } from "../src/lib/timesheet.ts";
+import { EMPTY_WH, buildDays, dmy, formOf, formOfPerson, halfDays, halfFormHead, isHalfKind, isThaiLayout, hhmm, hrs, monthDays, parseForm, parsePeopleForms, periodLabel, personName, ratesFor, settingAt, totals, unmappedMouRates } from "../src/lib/timesheet.ts";
 
 const U = "u1";
 const t = (d, hm) => `${d}T${hm}:00+07:00`;
@@ -138,6 +138,20 @@ test("ฟอร์มคนงานรายวัน: ยังไม่ตั
   assert.deepEqual([b.daily.company, b.daily.title, b.daily.hired, b.daily.notes], ["บริษัท ข", "รายวัน", "คนงานรายวัน", []]);
   assert.deepEqual([halfFormHead("daily", b.wh.W), halfFormHead("mou", b.wh.W)], [{ dept: "อีคอม", ul: "2" }, { dept: "แผนก", ul: "1" }]);
   assert.deepEqual(parseForm(JSON.parse(JSON.stringify(b))), b, "บันทึกแล้วอ่านกลับได้เท่าเดิม");
+});
+
+test("ตั้งฟอร์มรายคน: ใช้ตามที่ตั้ง คนอื่นตามประเภท · ค่าเสียไม่พัง", () => {
+  const f = parsePeopleForms({ mou: " D0013, d0014 ", daily: "D0013 D0015", thai: 5 });
+  const k = (employee_code, employment_type) => formOfPerson({ employee_code, employment_type }, f);
+  assert.equal(k("D0013", "monthly_worker"), "mou", "ซ้ำสองฟอร์ม ใช้ตัวแรก");
+  assert.equal(k("D0014", "daily_worker"), "mou");
+  assert.equal(k("D0015", "mou"), "daily");
+  assert.equal(k("D0016", "monthly_worker"), "thai");
+  assert.equal(k("D001", "daily_worker"), "daily", "รหัสต้องตรงทั้งตัว");
+  const t = parsePeopleForms({ mou: "", daily: "", thai: "", thai15: "D0013" });
+  assert.equal(formOfPerson({ employee_code: "D0013", employment_type: "monthly_worker" }, t), "thai15");
+  assert.deepEqual(["mou", "daily", "thai", "thai15"].map((x) => [isHalfKind(x), isThaiLayout(x)]), [[true, false], [true, false], [false, true], [true, true]]);
+  for (const v of [null, undefined, "x", [], { mou: "" }]) assert.equal(parsePeopleForms(v).size, 0);
 });
 
 test("คนงานรายวัน: วันหยุดที่มาทำงาน 2 เท่า อยู่ช่อง 2 · OT วันหยุดอยู่ช่อง 3 ไม่มีชั่วโมงหาย", () => {

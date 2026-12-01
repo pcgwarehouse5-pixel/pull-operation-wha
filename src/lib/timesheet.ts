@@ -62,9 +62,14 @@ export type FormTexts = { company: string; title: string; subject?: string; to?:
 /** daily_* ว่าง = ใช้ค่าเดียวกับ MOU */
 export type WhTexts = { mou_dept: string; mou_ul: string; daily_dept: string; daily_ul: string; thai_dept: string; thai_ul: string };
 export type TimesheetForm = { mou: FormTexts; daily: FormTexts; thai: FormTexts; wh: Record<string, WhTexts> };
-export type TsKind = "mou" | "daily" | "thai";
-export const TS_KINDS: readonly TsKind[] = ["mou", "daily", "thai"];
-export const KIND_NAME: Record<TsKind, string> = { mou: "ฟอร์ม MOU", daily: "ฟอร์มคนงานรายวัน", thai: "ฟอร์มคนไทย" };
+/** thai15 = หน้าตาฟอร์มคนไทย แต่พิมพ์รอบครึ่งเดือน (ใช้เฉพาะคนที่ตั้งรายคนไว้) */
+export type TsKind = "mou" | "daily" | "thai" | "thai15";
+export const TS_KINDS: readonly TsKind[] = ["mou", "daily", "thai", "thai15"];
+export const KIND_NAME: Record<TsKind, string> = { mou: "ฟอร์ม MOU", daily: "ฟอร์มคนงานรายวัน", thai: "ฟอร์มคนไทย", thai15: "ฟอร์มคนไทย รอบ 15 วัน" };
+/** พิมพ์ทีละครึ่งเดือน */
+export const isHalfKind = (k: TsKind) => k !== "thai";
+/** หน้าตาฟอร์มคนไทย */
+export const isThaiLayout = (k: TsKind): k is "thai" | "thai15" => k === "thai" || k === "thai15";
 export const EMPTY_WH: WhTexts = { mou_dept: "", mou_ul: "", daily_dept: "", daily_ul: "", thai_dept: "", thai_ul: "" };
 export const HIRED_DEFAULT = "แรงงานจ้างเหมา";
 /** ฝ่าย/แผนก และ UL บนหัวฟอร์มครึ่งเดือน */
@@ -261,6 +266,19 @@ export const formOf = (employmentType: string | null | undefined): TsKind => {
   const t = (employmentType ?? "").trim().toLowerCase();
   return t === "mou" ? "mou" : t === "daily_worker" ? "daily" : "thai";
 };
+
+/** รายคนที่ใช้ฟอร์มต่างจากประเภทพนักงาน (ค่าตั้งค่า timesheet.people: รหัสพนักงานคั่นด้วยจุลภาค แยกตามฟอร์ม) */
+export function parsePeopleForms(v: unknown): Map<string, TsKind> {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const m = new Map<string, TsKind>();
+  for (const k of TS_KINDS)
+    for (const c of (typeof o[k] === "string" ? (o[k] as string) : "").split(/[\s,]+/)) if (c && !m.has(c.toUpperCase())) m.set(c.toUpperCase(), k);
+  return m;
+}
+
+/** ฟอร์มของพนักงาน: ตั้งรายคนไว้ใช้ตามนั้น ไม่ได้ตั้ง = ตามประเภทพนักงาน (ไม่มีผลกับการคิดเงิน) */
+export const formOfPerson = (p: { employee_code: string; employment_type: string | null }, forms: Map<string, TsKind>): TsKind =>
+  forms.get(p.employee_code.trim().toUpperCase()) ?? formOf(p.employment_type);
 
 const str = (v: unknown, max = LEN) => (typeof v === "string" ? v.slice(0, max) : "");
 const lines = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").map((x) => (x as string).slice(0, 300)).slice(0, 8) : []);

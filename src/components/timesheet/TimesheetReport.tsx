@@ -4,6 +4,7 @@
 //   ฟอร์ม MOU  = ประเภทพนักงาน mou · รอบครึ่งเดือนตามปฏิทิน (1–15 / 16–สิ้นเดือน)
 //   ฟอร์มคนงานรายวัน = ประเภท daily_worker · หน้าตาและรอบเหมือน MOU แต่หัวฟอร์มของตัวเอง
 //   ฟอร์มคนไทย = ประเภทอื่นทั้งหมด · เต็มเดือนเสมอ (วันที่ยังไม่ถึงเว้นว่าง)
+//   ยกเว้นรายคนได้: ค่าตั้งค่า timesheet.people (มีผลแค่แบบฟอร์มที่พิมพ์) รวมถึงฟอร์มคนไทยรอบ 15 วัน
 // ข้อมูล: warehouse_attendance (เวลาเข้า-ออก/วันหยุด/ลา) + warehouse_ot (นับเฉพาะ OT ที่อนุมัติแล้ว)
 // ข้อความหัวฟอร์ม/UL: ค่าตั้งค่า timesheet.form (ตั้งค่า → กฎและอัตรา → ใบลงเวลา)
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -16,14 +17,14 @@ import { useOptions } from "@/lib/useOptions";
 import { todayIso } from "@/lib/shifts";
 import { useWhModule } from "@/lib/useUnitModule";
 import type { BreakRule } from "@/lib/ot-times";
-import { EMPTY_WH, KIND_NAME, TS_KINDS, buildDays, formOf, halfFormHead, halfDays, monthDays, parseForm, personName, ratesFor, settingAt, unmappedMouRates, type TimesheetForm, type TsAtt, type TsDay, type TsKind, type TsOt, type WhTexts } from "@/lib/timesheet";
+import { EMPTY_WH, KIND_NAME, TS_KINDS, buildDays, formOfPerson, halfFormHead, halfDays, isHalfKind, isThaiLayout, monthDays, parseForm, parsePeopleForms, personName, ratesFor, settingAt, unmappedMouRates, type TimesheetForm, type TsAtt, type TsDay, type TsKind, type TsOt, type WhTexts } from "@/lib/timesheet";
 import { filterOptions, kindCounts, kindFor, matchPosition, type Member } from "@/lib/timesheet-filter";
 import { MouForm, ThaiForm, type TsPerson } from "./TimesheetForms";
 
 const sarabun = Sarabun({ subsets: ["thai", "latin"], weight: ["400", "700"], variable: "--font-ts", display: "swap" });
 
 type Att = TsAtt & { employee_code: string; first_name_th: string; last_name_th: string | null; position: string | null };
-type Data = { att: Att[]; ot: TsOt[]; people: TsPerson[]; form: TimesheetForm; rates: unknown; brk: BreakRule };
+type Data = { att: Att[]; ot: TsOt[]; people: TsPerson[]; form: TimesheetForm; forms: Map<string, Kind>; rates: unknown; brk: BreakRule };
 type Kind = TsKind;
 
 const ATT_COLS = "user_id,work_date,shift_code,shift_start,shift_end,first_in,last_out,leave_type,leave_period,status,late_min,employee_code,first_name_th,last_name_th,position";
@@ -49,6 +50,7 @@ export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string
           ot: demo.previewOt(first) as TsOt[],
           people: demo.previewTimesheetPeople(),
           form: parseForm(demo.PREVIEW_TIMESHEET_FORM),
+          forms: parsePeopleForms(demo.PREVIEW_TIMESHEET_PEOPLE_FORMS),
           rates: { default: { workday: 1.5, holiday_normal: 1, holiday_ot: 3 } },
           brk: { minutes: 60, after: 480 },
         };
@@ -62,7 +64,7 @@ export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string
         fetchAll<TsPerson>((f, t) =>
           sb().from("profiles").select("id,employee_code,title,first_name_th,last_name_th,position,salary_code,employment_type").eq("warehouse_id", wh).order("employee_code").range(f, t),
         ),
-        sb().from("app_settings").select("key,effective_from,value").in("key", ["timesheet.form", "ot.rates", "ot.break_minutes", "ot.break_after_minutes"]),
+        sb().from("app_settings").select("key,effective_from,value").in("key", ["timesheet.form", "timesheet.people", "ot.rates", "ot.break_minutes", "ot.break_after_minutes"]),
       ]);
       if (sets.error) throw sets.error;
       const rows = (sets.data ?? []) as { key: string; effective_from: string; value: unknown }[];
@@ -71,6 +73,7 @@ export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string
         ot,
         people,
         form: parseForm(settingAt(rows.filter((r) => r.key === "timesheet.form"), first)),
+        forms: parsePeopleForms(settingAt(rows.filter((r) => r.key === "timesheet.people"), first)),
         rates: settingAt(rows.filter((r) => r.key === "ot.rates"), first),
         brk: {
           minutes: Number(settingAt(rows.filter((r) => r.key === "ot.break_minutes"), first) ?? 60),
@@ -100,13 +103,13 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
     const seen = new Map<string, Att>(data.att.map((a) => [a.user_id, a]));
     return [...seen].map(([id, a]) => {
       const p = prof.get(id);
-      return { position: p ? p.position : a.position, kind: formOf(p?.employment_type) };
+      return { position: p ? p.position : a.position, kind: formOfPerson(p ?? { employee_code: a.employee_code, employment_type: null }, data.forms) };
     });
   }, [data]);
   const posOpts = useMemo(() => filterOptions(members), [members]);
   const counts = kindCounts(pos, members);
-  // คลังที่ไม่มีคนงานรายวัน ไม่แสดงปุ่มฟอร์มรายวัน
-  const kinds = TS_KINDS.filter((k) => k !== "daily" || members.some((m) => m.kind === "daily"));
+  // ฟอร์มที่คลังนี้ไม่มีคนใช้ (รายวัน / คนไทยรอบ 15 วัน) ไม่แสดงปุ่ม
+  const kinds = TS_KINDS.filter((k) => k === "mou" || k === "thai" || members.some((m) => m.kind === k));
   const others = pos ? kinds.filter((k) => k !== kind && counts[k] > 0) : [];
   // รอบที่น่าจะพิมพ์: เดือนนี้ก่อนวันที่ 28 = รอบแรก · นอกนั้น = รอบหลัง
   const [half, setHalf] = useState<1 | 2>(ym === now.slice(0, 7) && Number(now.slice(8)) < 28 ? 1 : 2);
@@ -119,7 +122,7 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
             <button key={k} role="radio" aria-checked={kind === k} className={seg(kind === k)} onClick={() => setKind(k)}>{KIND_NAME[k]} ({counts[k]})</button>
           ))}
         </div>
-        {kind !== "thai" ? (
+        {isHalfKind(kind) ? (
           <div className="flex gap-1.5" role="radiogroup" aria-label="รอบครึ่งเดือน">
             <button role="radio" aria-checked={half === 1} className={seg(half === 1)} onClick={() => setHalf(1)}>วันที่ 1–15</button>
             <button role="radio" aria-checked={half === 2} className={seg(half === 2)} onClick={() => setHalf(2)}>วันที่ 16–สิ้นเดือน</button>
@@ -161,7 +164,7 @@ function Body({ data, ym, whTexts, lateNote }: { data: Data; ym: string; whTexts
           </Alert>
         </div>
       )}
-      <Picker key={`${kind}-${half}`} data={data} ym={ym} kind={kind} pos={pos} onKind={setKind} days={kind !== "thai" ? halfDays(ym, half) : monthDays(ym)} whTexts={whTexts} lateNote={lateNote} />
+      <Picker key={`${kind}-${half}`} data={data} ym={ym} kind={kind} pos={pos} onKind={setKind} days={isHalfKind(kind) ? halfDays(ym, half) : monthDays(ym)} whTexts={whTexts} lateNote={lateNote} />
     </>
   );
 }
@@ -204,7 +207,7 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
         const scheduled = rows.some((r) => inDays.has(r.work_date) && (r.shift_code || r.first_in));
         return { person, rawPos, scheduled, rows: buildDays(days, rows, ot.get(id) ?? [], today, leave, { brk: data.brk, lateNote }) };
       })
-      .filter((x) => formOf(x.person.employment_type) === kind)
+      .filter((x) => formOfPerson(x.person, data.forms) === kind)
       .sort((a, b) => a.person.employee_code.localeCompare(b.person.employee_code));
   }, [data, days, kind, leaveOpts, opts.position, today, lateNote]);
 
@@ -222,14 +225,14 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
   // ค้นไม่เจอในฟอร์มนี้ แต่อยู่ฟอร์มอื่น
   const inAtt = useMemo(() => new Set(data.att.map((a) => a.user_id)), [data.att]);
   const found = s && !shown.length ? data.people.filter((p) => inAtt.has(p.id) && matchPosition(pos, p.position) && hit(p)) : [];
-  const elsewhere = TS_KINDS.map((k) => ({ k, n: found.filter((p) => formOf(p.employment_type) === k).length })).filter((x) => x.k !== kind && x.n > 0);
+  const elsewhere = TS_KINDS.map((k) => ({ k, n: found.filter((p) => formOfPerson(p, data.forms) === k).length })).filter((x) => x.k !== kind && x.n > 0);
   const preview = list.find((x) => x.person.id === pv) ?? chosen[0] ?? list[0];
   const waiting = chosen.reduce((s, x) => s + x.rows.filter((r) => r.otWaiting).length, 0);
-  const odd = kind !== "thai" ? [...new Set(chosen.flatMap((x) => unmappedMouRates(x.rows)))] : [];
-  const noUl = kind === "thai" ? !whTexts.thai_ul : !halfFormHead(kind, whTexts).ul;
+  const odd = !isThaiLayout(kind) ? [...new Set(chosen.flatMap((x) => unmappedMouRates(x.rows)))] : [];
+  const noUl = isThaiLayout(kind) ? !whTexts.thai_ul : !halfFormHead(kind, whTexts).ul;
 
   const form = (x: { person: TsPerson; rows: TsDay[] }) =>
-    kind !== "thai" ? (
+    !isThaiLayout(kind) ? (
       <MouForm key={x.person.id} kind={kind} person={x.person} rows={x.rows} form={data.form} wh={whTexts} />
     ) : (
       <ThaiForm key={x.person.id} person={x.person} rows={x.rows} ym={ym} form={data.form} wh={whTexts} rates={ratesFor(data.rates, x.person.employment_type)} />

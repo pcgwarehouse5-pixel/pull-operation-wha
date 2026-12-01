@@ -1,6 +1,6 @@
 // ใบลงเวลาขนาด A4 ตามฟอร์มบริษัท (ตำแหน่ง/ขนาดช่องวัดจากฟอร์มตัวอย่าง หน่วย มม.)
 //   MouForm  = "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา คนงาน" (ครึ่งเดือน) · ใช้กับ MOU และคนงานรายวัน (คนละหัวฟอร์ม)
-//   ThaiForm = "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา ทำงานวันหยุด และล่วงเวลาวันหยุด" (เต็มเดือน)
+//   ThaiForm = "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา ทำงานวันหยุด และล่วงเวลาวันหยุด" (เต็มเดือน · บางคนตั้งให้พิมพ์รอบครึ่งเดือนได้)
 // ใช้ทั้งพรีวิวบนจอและตอนพิมพ์ (คลาส ts-* อยู่ใน globals.css)
 import type { CSSProperties, ReactNode } from "react";
 import { HIRED_DEFAULT, MOU_RATES, dmy, halfFormHead, hhmm, hrs, periodLabel, personName, rateText, totals, type TimesheetForm, type TsDay, type WhTexts } from "@/lib/timesheet";
@@ -167,8 +167,8 @@ export function MouForm({ person, rows, form, wh, kind = "mou" }: { person: TsPe
 
 // ---------------------------------------------------------------- คนไทย
 const THAI_W = [10.7, 11.1, 12, 11.1, 10.7, 60.8, 15.6, 16.7, 16, 14.9, 16.4];
-/** ความสูงแถวรายวัน: 30 วัน ≈ ฟอร์มตัวอย่าง (6.15 มม.) · 31 วันบีบเล็กน้อยให้พอดี 1 แผ่น */
-const rowH = (n: number) => Math.min(6.2, 184.5 / Math.max(n, 1));
+/** ความสูงแถวรายวัน: 30 วัน ≈ ฟอร์มตัวอย่าง (6.15 มม.) · 31 วันบีบเล็กน้อยให้พอดี 1 แผ่น · ครึ่งเดือนสูงเท่าฟอร์ม MOU */
+const rowH = (n: number) => (n <= 16 ? 7.3 : Math.min(6.2, 184.5 / Math.max(n, 1)));
 
 export function ThaiForm({ person, rows, ym, form, wh, rates }: { person: TsPerson; rows: TsDay[]; ym: string; form: TimesheetForm; wh: WhTexts; rates: { workday: number | null; holiday_normal: number | null; holiday_ot: number | null } }) {
   const sum = totals(rows);
@@ -176,6 +176,9 @@ export function ThaiForm({ person, rows, ym, form, wh, rates }: { person: TsPers
   const [y, m] = ym.split("-").map(Number);
   const name = personName(person);
   const ROW = rowH(rows.length);
+  // รอบครึ่งเดือน: ใส่ช่วงวันที่หน้าชื่อเดือน
+  const half = rows.length > 0 && rows.length <= 16;
+  const month = `${half ? `${Number(rows[0].date.slice(8))}-${Number(rows[rows.length - 1].date.slice(8))} ` : ""}${THAI_MONTHS[m - 1]}`;
   return (
     <section className="ts-page ts-thai" aria-label={`ใบลงเวลา ${name}`}>
       <div style={{ border: "1px solid #000" }}>
@@ -184,13 +187,13 @@ export function ThaiForm({ person, rows, ym, form, wh, rates }: { person: TsPers
 
         <div className="ts-row" style={{ height: mm(7.5), alignItems: "flex-end", fontSize: "9.5pt" }}>
           <span>ชื่อ-นามสกุล :</span>
-          <Blank w={46} dotted center={false}>{name}</Blank>
+          <Blank w={half ? 39 : 46} dotted center={false}>{name}</Blank>
           <span>รหัสเงินเดือน :</span>
           <Blank w={13.5} dotted>{person.salary_code}</Blank>
           <span>รหัสพนักงาน :</span>
           <Blank w={15} dotted>{person.employee_code}</Blank>
           <span>ประจำเดือน :</span>
-          <Blank w={21} dotted>{THAI_MONTHS[m - 1]}</Blank>
+          <Blank w={half ? 28 : 21} dotted>{month}</Blank>
           <span>พ.ศ.</span>
           <Blank w={11} dotted>{y + 543}</Blank>
         </div>
