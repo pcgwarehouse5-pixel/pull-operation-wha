@@ -142,7 +142,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   controls.addEventListener("change", () => {
     needs = true;
     const M = cur ? MAPS[cur] : null;
-    const B = M ? M.view || M.bounds : null;
+    const B = M ? M.bounds : null;
     if (!B) return;
     const t = controls.target;
     const cx = Math.min(Math.max(t.x, B[0]), B[2]);
@@ -407,7 +407,9 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     if (o.t) { const t = textSprite(o.t, P * 1.6, "#1f4fa8", "rgba(255,255,255,.92)"); t.position.set(x + w / 2, Hb + P * 0.5, y + h / 2); add(t); }
   }
 
-  /* รอบอาคาร: ลานจอด/ถนน · ประตู Dock + เบอร์ + Dock leveler · รถจอดบาง Dock · หลังคา Canopy · รั้ว · ป้ายประตูทางเข้า */
+  /* ประตู Dock (เบอร์เหนือประตู) + Dock leveler + อุปกรณ์โหลดด้านใน · พื้นที่นอกอาคาร (ลานจอด ถนน รถบรรทุก Canopy รั้ว
+     สำนักงาน โรงอาหาร ที่จอดรถ ป้าย Gate) ไม่วาด ตามที่ผู้ใช้ขอ 2 ธ.ค. 2569 ให้แผนที่ซูมเฉพาะในคลัง (ข้อมูลผังยังเก็บไว้ใน maps.ts) */
+  const OUTDOOR = false;
   function siteDetail(M: WhMap) {
     const P = M.pxm, [x0, y0, x1, y1] = M.bounds;
     const flat = (x: number, y: number, w: number, h: number, c: number, yy = 0.4, o: MatOpts = {}) => {
@@ -415,8 +417,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       m.rotation.x = -Math.PI / 2; m.position.set(x + w / 2, yy, y + h / 2); m.receiveShadow = true; add(m); return m;
     };
     const edge = box(x1 - x0 + 3, 3, y1 - y0 + 3, 0xcfd6de); edge.position.set((x0 + x1) / 2, -1.2, (y0 + y1) / 2); add(edge);
-    for (const a of M.aprons || []) flat(a[0], a[1], a[2], a[3], a[4] || 0xd9dee4, 0.2);
-    for (const r of M.roads || []) {
+    if (OUTDOOR) for (const a of M.aprons || []) flat(a[0], a[1], a[2], a[3], a[4] || 0xd9dee4, 0.2);
+    if (OUTDOOR) for (const r of M.roads || []) {
       flat(r[0], r[1], r[2], r[3], 0x4a5361, 0.3);
       for (let x = r[0] + 10; x < r[0] + r[2] - 20; x += 40) flat(x, r[1] + r[3] / 2 - 1, 20, 2, 0xf4f4f4, 0.5);
     }
@@ -426,14 +428,14 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       const sh = box(DW + P * 0.6, DH + P * 0.4, P * 0.5, 0x2b313a); sh.position.set(x, (DH + P * 0.4) / 2, y + P * 0.25); add(sh);
       const dr = box(DW, DH, P * 0.3, 0x9aa7b6, { metalness: 0.3 }); dr.position.set(x, DH / 2, y + P * 0.45); add(dr);
       const lv = box(DW * 0.9, P * 0.15, P * 2.4, 0x6f7883); lv.position.set(x, P * 0.1, y - P * 1.2); add(lv);
-      flat(x - DW / 2, y + P * 1, DW, P * 0.25, 0xf2c200, 0.45);
-      const n = textSprite(String(d.n), P * 1.6, "#0b2a4a", "rgba(255,255,255,.9)"); n.position.set(x, 0.8, y + P * 3); add(n);
+      const n = textSprite(String(d.n), P * 1.6, "#0b2a4a", "rgba(255,255,255,.9)"); n.position.set(x, DH + P * 1.4, y); add(n);
       const rr = R();
-      if (d.truck ?? (d.eq ? true : rr < (M.trucks ?? 0.45))) truckAt(x, y + P * 0.3, 0, R(), P, M);
+      if (OUTDOOR) flat(x - DW / 2, y + P * 1, DW, P * 0.25, 0xf2c200, 0.45);
+      if (OUTDOOR && (d.truck ?? (d.eq ? true : rr < (M.trucks ?? 0.45)))) truckAt(x, y + P * 0.3, 0, R(), P, M);
       dockEquip(d, y, P);
     }
     /* Canopy โครงเหล็กดำ-ส้ม (ท่อนล่างเหลือง) ฐานคอนกรีต · หลังคาเมทัลชีทขาว · ยางกั้นเหลืองดำแนวเสา */
-    for (const c of M.canopies || []) {
+    for (const c of OUTDOOR ? M.canopies || [] : []) {
       const [cx, cy, cw, ch, ct] = c, Hc = P * 7, oy = cy + ch - 3;
       const rf = box(cw, P * 0.35, ch, 0xe9edf2, { metalness: 0.3 }); rf.position.set(cx + cw / 2, Hc, cy + ch / 2); add(rf);
       const ed = box(cw, P * 0.6, P * 0.3, 0x1b1d21); ed.position.set(cx + cw / 2, Hc - P * 0.3, oy + 3); add(ed);
@@ -449,7 +451,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     }
     /* ด้านหน้า: รั้ว Chainlink สีฟ้า + Footpath ขอบแดงขาว · ที่จอดรถเรียงริมรั้ว · ช่องประตู Gate */
     const F = M.front;
-    if (F) {
+    if (OUTDOOR && F) {
       const fy = F.fy, gaps = F.gaps || [], gw = F.gw || 40, inGap = (x: number) => gaps.some((g) => Math.abs(x - g) < gw / 2), Hf = P * 2.1;
       flat(x0, F.foot[0], x1 - x0, F.foot[1], 0xd5d9de, 0.5);
       for (let x = x0; x < x1; x += P * 1) { const cb = box(P * 1, P * 0.3, P * 0.4, Math.floor((x - x0) / P) % 2 ? 0xd9341e : 0xf6f6f6); cb.position.set(x + P * 0.5, P * 0.15, F.foot[0] + F.foot[1]); add(cb); }
@@ -474,8 +476,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       }
       for (const t of F.trailers || []) truckAt(t.x, t.y, t.r ?? Math.PI / 2, t.c ?? RR(), P, M);
     }
-    for (const o of M.ofb || []) officeBldg(o, P);
-    for (const o of M.canteen || []) {
+    for (const o of OUTDOOR ? M.ofb || [] : []) officeBldg(o, P);
+    for (const o of OUTDOOR ? M.canteen || [] : []) {
       const [x, y, w, h] = o.r, Hc = P * 3.6;
       const rf = box(w, P * 0.3, h, o.rc ?? 0xb3bcc6, { metalness: o.rc ? 0.1 : 0.4 }); rf.position.set(x + w / 2, Hc, y + h / 2); add(rf);
       const bk = box(w, Hc, P * 0.3, 0x9aa3ad); bk.position.set(x + w / 2, Hc / 2, y + P * 0.2); add(bk);
@@ -488,7 +490,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       for (let x2 = x; x2 < x + w; x2 += P * 1) { const cb = box(P * 1, P * 0.3, P * 0.4, Math.floor((x2 - x) / P) % 2 ? 0xd9341e : 0xf6f6f6); cb.position.set(x2 + P * 0.5, P * 0.15, y + h); add(cb); }
       if (o.t) { const t = textSprite(o.t, P * 1.4, "#3c4a68", "rgba(255,255,255,.9)"); t.position.set(x + w / 2, Hc + P * 0.3, y + h / 2); add(t); }
     }
-    for (const o of M.carport || []) {
+    for (const o of OUTDOOR ? M.carport || [] : []) {
       const [x, y, w, h] = o.r, Hc = P * 3.4;
       const rf = box(w, P * 0.25, h, 0x6f7883, { metalness: 0.4 }); rf.position.set(x + w / 2, Hc, y + h / 2); rf.rotation.z = 0.04; add(rf);
       for (const px of [x + 3, x + w / 2, x + w - 3]) { const po = box(P * 0.3, Hc, P * 0.3, 0x3a3f46); po.position.set(px, Hc / 2, y + h - 4); add(po); }
@@ -547,7 +549,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       g.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = true; });
       add(g);
     }
-    for (const g of M.gates || []) { const t = textSprite(g.t, P * 2.4, "#ffffff", "rgba(15,92,140,.92)"); t.position.set(g.x, 1, g.y); add(t); }
+    for (const g of OUTDOOR ? M.gates || [] : []) { const t = textSprite(g.t, P * 2.4, "#ffffff", "rgba(15,92,140,.92)"); t.position.set(g.x, 1, g.y); add(t); }
   }
 
   /* รวมชิ้นส่วนที่อยู่นิ่งและใช้วัสดุเดียวกันเป็นก้อนเดียว (ภาพเหมือนเดิม แต่วาดเร็วขึ้นมาก) */
@@ -612,8 +614,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     const parts: [WhMap, string][] = N0 ? [[M0, key], [N0, nk!]] : [[M0, key]];
     const UB = parts.reduce((b, [m]) => [Math.min(b[0], m.bounds[0]), Math.min(b[1], m.bounds[1]), Math.max(b[2], m.bounds[2]), Math.max(b[3], m.bounds[3])], [Infinity, Infinity, -Infinity, -Infinity]);
     const [x0, y0, x1, y1] = UB, W = x1 - x0, D = y1 - y0, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2;
-    /* มุมกล้องเริ่มต้น: ทั้งอาคาร (ทุกคลังที่วาด) */
-    VIEWB = parts.reduce((b, [m]) => { const v = m.view || m.bounds; return [Math.min(b[0], v[0]), Math.min(b[1], v[1]), Math.max(b[2], v[2]), Math.max(b[3], v[3])] as [number, number, number, number]; }, [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number]);
+    /* มุมกล้องเริ่มต้น: ทั้งอาคาร (ทุกคลังที่วาด) เฉพาะในอาคาร ไม่รวมลานจอดหน้าคลัง */
+    VIEWB = parts.reduce((b, [m]) => { const v = m.bounds; return [Math.min(b[0], v[0]), Math.min(b[1], v[1]), Math.max(b[2], v[2]), Math.max(b[3], v[3])] as [number, number, number, number]; }, [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number]);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(W * 3, D * 3), new THREE.MeshStandardMaterial({ color: TH.ground, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -1, cz); ground.receiveShadow = true; add(ground);
     const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 4, D), new THREE.MeshStandardMaterial({ color: TH.floor, roughness: 0.9 }));
@@ -627,6 +629,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       }
       siteDetail(M);
       for (const [ox, oy, ow, oh, t] of M.offices || []) {
+        if (oy >= M.bounds[3]) continue;
         const o = box(ow, H * 0.45, oh, 0xdbe6f1); o.position.set(ox + ow / 2, H * 0.225, oy + oh / 2); add(o);
         const s = textSprite(t, 22); s.position.set(ox + ow / 2, H * 0.45 + 1, oy + oh / 2); add(s);
       }
@@ -786,7 +789,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     sizeToEl();
     const M = cur ? MAPS[cur] : null;
     if (!M) return;
-    const full = VIEWB ?? (M.view || M.bounds), focus = FOCUS && OBJS.size > 0;
+    const full = VIEWB ?? M.bounds, focus = FOCUS && OBJS.size > 0;
     const [x0, y0, x1, y1] = focus ? peopleArea(full) : full, W = x1 - x0, D = y1 - y0, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2;
     const top = VMODE === "top", front = VMODE === "front";
     const dir = top ? new THREE.Vector3(0, 1, 0.001) : front ? new THREE.Vector3(0, 0.4, 0.92).normalize() : camera.aspect < 1 ? new THREE.Vector3(0, 0.86, 0.5).normalize() : new THREE.Vector3(0, 0.62, 0.78).normalize();
@@ -908,6 +911,14 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     b.style.touchAction = EDIT ? "none" : "auto";
   };
 
+  /* ตำแหน่งที่เคยวางนอกอาคาร (ลานจอดเดิม) → แสดงชิดขอบในอาคาร */
+  const inside = (p: PersonObj): PersonObj => {
+    const M = cur ? MAPS[cur] : null;
+    if (!M) return p;
+    const [x0, y0, x1, y1] = M.bounds, m = M.pxm * 3;
+    const x = Math.min(Math.max(p.x, x0 + m), x1 - m), y = Math.min(Math.max(p.y, y0 + m), y1 - m);
+    return x === p.x && y === p.y ? p : { ...p, x, y };
+  };
   function setPeople(list: PersonObj[]) {
     const keep = new Set(list.map((p) => p.id));
     for (const [id, o] of OBJS) if (!keep.has(id)) { peopleRoot.remove(o.mesh); o.tag.remove(); OBJS.delete(id); }
@@ -927,7 +938,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
         o.tag.style.borderColor = p.color;
       }
       /* กำลังลากคนนี้อยู่ = คงตำแหน่งบนจอไว้ก่อน */
-      o.p = drag?.ids.includes(p.id) ? { ...p, x: o.p.x, y: o.p.y } : p;
+      o.p = drag?.ids.includes(p.id) ? { ...p, x: o.p.x, y: o.p.y } : inside(p);
       const icon = p.photo ?? workerIconUrl(p.color, p.seed ?? p.id);
       if (o.av.getAttribute("src") !== icon) o.av.src = icon;
       o.nm.textContent = p.label;
@@ -1051,7 +1062,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     const g = groundAt(e.clientX, e.clientY);
     if (!g) return;
     drag.moved = true;
-    const [x0, y0, x1, y1] = MAPS[cur].view || MAPS[cur].bounds, dx = g.x - drag.start.x, dz = g.z - drag.start.z;
+    const [x0, y0, x1, y1] = MAPS[cur].bounds, dx = g.x - drag.start.x, dz = g.z - drag.start.z;
     for (const [id, s0] of drag.orig) {
       const o = OBJS.get(id);
       if (!o) continue;
