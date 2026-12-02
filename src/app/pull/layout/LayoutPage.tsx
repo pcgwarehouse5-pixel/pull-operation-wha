@@ -31,6 +31,10 @@ import { usePhotoUrls } from "@/lib/photos";
 /* สีเวลาพักตามลำดับในผลัด (ผู้ใช้กำหนด 28 พ.ย. 2569): รอบที่ 1 เหลืองสว่าง · 2 ฟ้าสว่าง · 3 เขียวสว่าง (ผลัดดึกไล่ลำดับเดียวกัน) */
 const BREAK_COLORS = ["#ffe500", "#2ec5ff", "#3ee66b", "#ff9ecd", "#c9a7ff", "#ffb35c"];
 const DUTY_BG = "#e11d48";
+/* การ์ดพนักงานแบบเหรียญ (ผู้ใช้ส่งตัวอย่าง 2 ธ.ค. 2569): พื้นครีม · รูปในวงกลมขอบน้ำเงินเข้ม · ชื่อตัวหนาสีส้มทองขอบน้ำเงิน · ป้ายเวลาพักใต้ชื่อ */
+const CARD_BG = "#f8f1df";
+const NAME_FG = "#ffb21a";
+const NAME_OUTLINE = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]].map(([x, y]) => `${x}px ${y}px 0 #1b2a5c`).join(", ") + ", 0 3px 4px rgba(0,0,0,.35)";
 const GROUP_ICON: Record<string, IconName> = { RT: "forklift", Checker: "clipboard", OP: "trolley", Picker: "cart", CT: "box", โหลดสินค้า: "truck", อื่นๆ: "users" };
 const hm = (t: string | null) => (t ? t.slice(0, 5) : null);
 
@@ -410,7 +414,7 @@ export default function LayoutPage() {
                 <h3 className="flex items-center gap-2 px-4 py-2.5 text-lg font-bold text-white" style={{ background: st.color }}>
                   <SkillIcon name={s} size={30} /> {s} <span className="ml-auto text-[15px] font-semibold">{people.length} คน</span>
                 </h3>
-                <ul className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 xl:grid-cols-5">
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3 p-3">
                   {people.map((p) => {
                     const t = hm(p.booking.break_time);
                     const col = breakColor(t);
@@ -424,35 +428,36 @@ export default function LayoutPage() {
                           disabled={!canEdit}
                           onClick={() => (assign ? togglePick(p.booking.id) : setEditing(p))}
                           aria-pressed={assign ? picked : undefined}
-                          className={`relative flex w-full flex-col items-center overflow-hidden rounded-2xl bg-white text-center shadow-[0_2px_10px_rgba(17,28,65,0.08)] transition active:scale-[0.98] enabled:hover:ring-2 enabled:hover:ring-brand/40 disabled:cursor-default ${picked ? "ring-4 ring-[#e11d48]" : "ring-1 ring-line"}`}
-                          style={{ backgroundImage: `linear-gradient(to bottom, ${st.color}26, #ffffff 58%)` }}
+                          className={`relative flex w-full flex-col items-center rounded-2xl px-1.5 pt-3 pb-2.5 text-center transition active:scale-[0.98] enabled:hover:ring-2 enabled:hover:ring-brand/40 disabled:cursor-default ${picked ? "ring-4 ring-[#e11d48]" : "ring-1 ring-[#eadfc4]"}`}
+                          style={{ background: CARD_BG }}
                           aria-label={`${p.person?.name ?? "พนักงาน"} เวลาพัก ${pair ? `${pair.first}${pair.second ? ` และ ${pair.second}` : ""}` : "ยังไม่ตั้ง"}${p.booking.duty ? ` งานพิเศษ ${p.booking.duty}` : ""}`}
                         >
                           {assign && (
-                            <span className={`absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full text-[18px] font-bold ${picked ? "bg-[#e11d48] text-white" : "bg-white text-muted ring-2 ring-line"}`} aria-hidden="true">
+                            <span className={`absolute top-2 right-2 z-20 flex h-8 w-8 items-center justify-center rounded-full text-[18px] font-bold ${picked ? "bg-[#e11d48] text-white" : "bg-white text-muted ring-2 ring-line"}`} aria-hidden="true">
                               {picked ? "✓" : ""}
                             </span>
                           )}
-                          <span className="mt-3 rounded-full bg-white p-[3px] shadow-[0_4px_14px_rgba(17,28,65,0.18)]">
-                            <WorkerIcon color={st.color} seed={p.booking.user_id} size={84} photo={photos.get(p.booking.user_id)} />
+                          <Medallion color={st.color} seed={p.booking.user_id} photo={photos.get(p.booking.user_id)} />
+                          <span className="relative z-10 -mt-7 max-w-full truncate px-1.5 pt-1 text-[23px] leading-[1.35] font-extrabold" style={{ color: NAME_FG, textShadow: NAME_OUTLINE }}>
+                            {p.person?.nickname || p.person?.name.split(" ")[0] || "พนักงาน"}
                           </span>
-                          <span className="mt-2 w-full truncate px-2 text-[18px] leading-tight font-bold text-ink">{p.person?.nickname || p.person?.name.split(" ")[0] || "พนักงาน"}</span>
-                          <span className="w-full truncate px-2 text-[12px] text-muted">{p.person?.employee_code}{other ? ` · มาจาก ${p.person?.warehouse_code}` : ""}</span>
-                          {p.booking.duty && (
-                            <span className="mt-1 max-w-[95%] truncate rounded-full px-2.5 py-0.5 text-[13px] font-bold text-white" style={{ background: DUTY_BG }}>
-                              ⚑ {p.booking.duty}
-                            </span>
-                          )}
-                          <span className="num mt-2 flex w-full flex-col py-1.5 leading-tight font-bold" style={{ background: col ?? "#eef1f6", color: col ? "#16204a" : "#5a6482" }}>
+                          <span className="num mt-0.5 flex min-w-[78%] flex-col rounded-md px-2 py-1 leading-tight font-bold ring-2 ring-[#24345c] shadow-[3px_3px_0_#24345c]" style={{ background: col ?? "#e3e9f2", color: col ? "#16204a" : "#5a6482" }}>
                             {pair ? (
                               <>
-                                <span className="text-[15px]">{breakShort(pair)}</span>
+                                <span className="text-[18px] whitespace-nowrap">พัก {pair.first}</span>
+                                {pair.second && <span className="text-[13px] font-semibold whitespace-nowrap">และ {pair.second}</span>}
                                 {pair.note && <span className="text-[11px] font-semibold opacity-80">รอบ 2 {pair.note}</span>}
                               </>
                             ) : (
-                              <span className="text-[15px]">ยังไม่ตั้งเวลาพัก</span>
+                              <span className="text-[14px]">ยังไม่ตั้งเวลาพัก</span>
                             )}
                           </span>
+                          {p.booking.duty && (
+                            <span className="mt-2 max-w-[95%] truncate rounded-full px-2.5 py-0.5 text-[13px] font-bold text-white" style={{ background: DUTY_BG }}>
+                              ⚑ {p.booking.duty}
+                            </span>
+                          )}
+                          <span className="mt-1.5 w-full truncate px-1 text-[12px] text-muted">{p.person?.employee_code}{other ? ` · มาจาก ${p.person?.warehouse_code}` : ""}</span>
                         </button>
                       </li>
                     );
@@ -521,5 +526,23 @@ export default function LayoutPage() {
         </Modal>
       )}
     </AppShell>
+  );
+}
+
+/** รูปพนักงานในวงกลม 2 ชั้น (ขอบนอกเงิน · ขอบในน้ำเงินเข้ม) · ยังไม่มีรูป = ไอคอนการ์ตูนสีตามตำแหน่ง */
+function Medallion({ color, seed, photo }: { color: string; seed: string; photo?: string }) {
+  return (
+    <span className="block rounded-full bg-gradient-to-b from-[#dfe6f1] to-[#8d9cb8] p-[5px] shadow-[0_6px_14px_rgba(17,28,65,0.28)]">
+      <span className="block rounded-full bg-[#1b2a5c] p-1">
+        <span className="block h-[104px] w-[104px] overflow-hidden rounded-full sm:h-[116px] sm:w-[116px]" style={{ background: `radial-gradient(circle at 50% 35%, #ffffff, ${color}55)` }}>
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element -- ลิงก์ชั่วคราวจากที่เก็บแบบปิด
+            <img src={photo} alt="" className="h-full w-full object-cover object-top" />
+          ) : (
+            <span className="flex h-full w-full items-end justify-center"><WorkerIcon color={color} seed={seed} size={100} /></span>
+          )}
+        </span>
+      </span>
+    </span>
   );
 }
