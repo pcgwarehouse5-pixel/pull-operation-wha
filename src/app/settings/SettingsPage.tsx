@@ -136,6 +136,7 @@ export default function SettingsPage() {
                     {isShift && o.extra.start_time ? (
                       <p className="text-[14px] text-muted">เวลา {String(o.extra.start_time)} - {String(o.extra.end_time)}</p>
                     ) : null}
+                    {cat === "leave_type" && o.extra.my ? <p className="text-[14px] text-muted">พม่า: {String(o.extra.my)}</p> : null}
                     {cat === "pull_break_time" && (
                       <p className="text-[14px] text-muted">
                         {o.extra.shift === "night" ? "ผลัดดึก" : o.extra.shift === "morning" ? "ผลัดเช้า" : "ทุกผลัด"}
@@ -209,6 +210,11 @@ function OptionForm({ category, categoryLabel, isShift, initial, preview, onClos
             <input className={inputCls} value={f.label} onChange={(e) => set("label", e.target.value)} maxLength={80} />
           </Field>
         </div>
+        {category === "leave_type" && (
+          <Field label="ชื่อภาษาพม่า" hint="แสดงในวงเล็บต่อท้ายในใบลา ว่าง = ไม่แสดง">
+            <input className={inputCls} value={String(f.extra.my ?? "")} maxLength={80} onChange={(e) => setExtra("my", e.target.value)} />
+          </Field>
+        )}
         {isShift && (
           <div className="grid grid-cols-3 gap-3">
             <Field label="เริ่ม">

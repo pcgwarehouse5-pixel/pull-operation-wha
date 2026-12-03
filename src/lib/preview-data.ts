@@ -208,9 +208,9 @@ export function previewTeamAttendance(dates: string[], today: string) {
 }
 
 export const PREVIEW_LEAVE_TYPES = [
-  { id: "lt1", category: "leave_type", value: "sick", label: "ป่วย", sort_order: 1, extra: {}, is_active: true },
-  { id: "lt2", category: "leave_type", value: "personal", label: "กิจ", sort_order: 2, extra: {}, is_active: true },
-  { id: "lt3", category: "leave_type", value: "vacation", label: "พักผ่อน", sort_order: 3, extra: {}, is_active: true },
+  { id: "lt1", category: "leave_type", value: "sick", label: "ป่วย", sort_order: 1, extra: { my: "ဆေးခွင့်" }, is_active: true },
+  { id: "lt2", category: "leave_type", value: "personal", label: "กิจ", sort_order: 2, extra: { my: "ရှောင်တခင်ခွင့်" }, is_active: true },
+  { id: "lt3", category: "leave_type", value: "vacation", label: "พักผ่อน", sort_order: 3, extra: { my: "လုပ်သက်ခွင့်" }, is_active: true },
 ];
 
 export function previewLeaves(userId: string) {

@@ -126,7 +126,7 @@ export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; w
         <Field label={t("lf.type")}>
           <select className={inputCls} value={leaveType} onChange={(e) => setType(e.target.value)}>
             {types.map((t) => (
-              <option key={t.value} value={t.value}>{t.label}</option>
+              <option key={t.value} value={t.value}>{t.extra?.my ? `${t.label} (${String(t.extra.my)})` : t.label}</option>
             ))}
           </select>
         </Field>
