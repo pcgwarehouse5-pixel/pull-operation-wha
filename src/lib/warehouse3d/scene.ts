@@ -859,7 +859,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   }
   const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
   type Box = { x: number; y: number; w: number; h: number } | null;
-  type Obj = { p: PersonObj; mesh: THREE.Group; tag: HTMLButtonElement; av: HTMLImageElement; nm: HTMLSpanElement; sb: HTMLSpanElement; box: Box };
+  type Obj = { p: PersonObj; mesh: THREE.Group; tag: HTMLButtonElement; md: HTMLSpanElement; inner: HTMLSpanElement; av: HTMLImageElement; nm: HTMLSpanElement; sb: HTMLSpanElement; box: Box };
   type Grp = { key: string; tag: HTMLButtonElement; ids: string[]; color: string; box: Box };
   let OBJS = new Map<string, Obj>();
   let GRPS = new Map<string, Grp>();
@@ -874,27 +874,38 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     b.style.cssText = `position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;font:700 calc(var(--lk,1)*${size}px)/1.25 ${FONT};color:${fg};background:${bg};border:3px solid ${border};border-radius:14px;padding:3px calc(var(--lk,1)*12px);box-shadow:0 3px 12px rgba(11,42,74,.25);user-select:none;-webkit-user-select:none`;
     return b;
   };
-  /* ป้ายรายคน: รูปการ์ตูนพนักงาน (หมวก/เสื้อกั๊กสีตามตำแหน่ง) หน้าชื่อ · ใต้ชื่อเป็นแถบเวลาพัก (สีตามเวลาพัก)
-     ขนาดใหญ่ (อ่านออกเมื่อแคปขึ้นบอร์ดประชุม) · ภาพที่บันทึกวาดตามตำแหน่งจริงของแต่ละส่วนในป้าย */
-  const NAME_PX = 28, NAME_LH = 34, SUB_PX = 22, SUB_LH = 30, AV_PX = 62, TAG_PAD = 5, TAG_GAP = 3, TAG_BORDER = 3, GROUP_PX = 24;
-  const personChip = (border: string) => {
+  /* ป้ายรายคนแบบเหรียญ เหมือนการ์ดในหน้าผังตำแหน่ง (ผู้ใช้ขอ 3 ธ.ค. 2569):
+     รูปพนักงาน (หรือการ์ตูนสีตามตำแหน่ง) ในวงกลมขอบเงิน+น้ำเงินเข้ม · ชื่อตัวหนาสีส้มทองขอบน้ำเงินทับขอบล่างของวง
+     · ใต้ชื่อเป็นป้ายเวลาพัก (สีตามเวลาพัก) · ภาพที่บันทึกวาดตามตำแหน่งจริงของแต่ละส่วนในป้าย */
+  const NAME_PX = 26, NAME_LH = 32, SUB_PX = 19, SUB_LH = 26, AV_PX = 64, RING1 = 4, RING2 = 3, NAME_OVER = 12, TAB_EDGE = 2, GROUP_PX = 24;
+  const NAME_FG = "#ffb21a", NAVY = "#1b2a5c", TAB_FG = "#24345c";
+  const NAME_OUTLINE = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]].map(([x, y]) => `${x}px ${y}px 0 ${NAVY}`).join(",") + ",0 3px 4px rgba(0,0,0,.35)";
+  const lk = (n: number) => `calc(var(--lk,1)*${n}px)`;
+  const innerBg = (color: string) => `radial-gradient(circle at 50% 35%, #ffffff, ${color}55)`;
+  const personChip = (color: string) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.style.cssText = `position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;display:flex;flex-direction:row;align-items:center;gap:calc(var(--lk,1)*8px);padding:calc(var(--lk,1)*${TAG_PAD}px) calc(var(--lk,1)*12px) calc(var(--lk,1)*${TAG_PAD}px) calc(var(--lk,1)*${TAG_PAD}px);background:#fff;border:${TAG_BORDER}px solid ${border};border-radius:calc(var(--lk,1)*40px);box-shadow:0 3px 12px rgba(11,42,74,.25);user-select:none;-webkit-user-select:none;font-family:${FONT}`;
+    b.style.cssText = `position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;display:flex;flex-direction:column;align-items:center;padding:0;background:none;border:0;user-select:none;-webkit-user-select:none;font-family:${FONT}`;
+    const md = document.createElement("span");
+    md.style.cssText = `display:block;padding:${lk(RING1)};border-radius:50%;background:linear-gradient(#dfe6f1,#8d9cb8);box-shadow:0 4px 10px rgba(17,28,65,.3);pointer-events:none`;
+    const ring = document.createElement("span");
+    ring.style.cssText = `display:block;padding:${lk(RING2)};border-radius:50%;background:${NAVY}`;
+    const inner = document.createElement("span");
+    inner.style.cssText = `display:block;width:${lk(AV_PX)};height:${lk(AV_PX)};border-radius:50%;overflow:hidden;background:${innerBg(color)}`;
     const av = document.createElement("img");
     av.alt = "";
     av.draggable = false;
     av.crossOrigin = "anonymous"; // รูปพนักงานจากที่เก็บไฟล์: ให้วาดลงภาพที่บันทึกได้
-    av.style.cssText = `display:block;flex:none;width:calc(var(--lk,1)*${AV_PX}px);height:calc(var(--lk,1)*${AV_PX}px);pointer-events:none;object-fit:cover;border-radius:50%`;
-    const col = document.createElement("span");
-    col.style.cssText = `display:flex;flex-direction:column;align-items:center;gap:calc(var(--lk,1)*${TAG_GAP}px)`;
+    av.style.cssText = `display:block;width:100%;height:100%;pointer-events:none;object-fit:cover;object-position:top`;
+    inner.append(av);
+    ring.append(inner);
+    md.append(ring);
     const nm = document.createElement("span");
-    nm.style.cssText = `font:700 calc(var(--lk,1)*${NAME_PX}px)/calc(var(--lk,1)*${NAME_LH}px) ${FONT};color:#16204a`;
+    nm.style.cssText = `position:relative;margin-top:${lk(-NAME_OVER)};padding:0 4px;font:800 ${lk(NAME_PX)}/${lk(NAME_LH)} ${FONT};color:${NAME_FG};text-shadow:${NAME_OUTLINE};pointer-events:none`;
     const sb = document.createElement("span");
-    sb.style.cssText = `font:700 calc(var(--lk,1)*${SUB_PX}px)/calc(var(--lk,1)*${SUB_LH}px) ${FONT};padding:0 calc(var(--lk,1)*10px);border-radius:calc(var(--lk,1)*10px)`;
-    col.append(nm, sb);
-    b.append(av, col);
-    return { b, av, nm, sb };
+    sb.style.cssText = `margin-top:${lk(2)};font:700 ${lk(SUB_PX)}/${lk(SUB_LH)} ${FONT};padding:0 ${lk(8)};border:${TAB_EDGE}px solid ${TAB_FG};border-radius:6px;box-shadow:2px 2px 0 ${TAB_FG};pointer-events:none`;
+    b.append(md, nm, sb);
+    return { b, md, inner, av, nm, sb };
   };
   /* พื้นที่ที่ครอบตัวคนที่แสดงอยู่ (เผื่อขอบ · อย่างน้อย ~45 ม. ไม่ให้ซูมใกล้เกิน) */
   function peopleArea(full: number[]): [number, number, number, number] {
@@ -928,14 +939,14 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       if (!o) {
         const mesh = makeFigure(p.id, p.color);
         peopleRoot.add(mesh);
-        const { b: tag, av, nm, sb } = personChip(p.color);
+        const { b: tag, md, inner, av, nm, sb } = personChip(p.color);
         tag.addEventListener("pointerdown", (e) => startDrag(e, [p.id], p.id));
         layer.appendChild(tag);
-        o = { p, mesh, tag, av, nm, sb, box: null };
+        o = { p, mesh, tag, md, inner, av, nm, sb, box: null };
         OBJS.set(p.id, o);
       } else if (o.p.color !== p.color) {
         recolorFigure(o.mesh, p.color);
-        o.tag.style.borderColor = p.color;
+        o.inner.style.background = innerBg(p.color);
       }
       /* กำลังลากคนนี้อยู่ = คงตำแหน่งบนจอไว้ก่อน */
       o.p = drag?.ids.includes(p.id) ? { ...p, x: o.p.x, y: o.p.y } : inside(p);
@@ -1168,38 +1179,66 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     /* ตำแหน่งจริงของรูป/ชื่อ/แถบเวลาพักในป้ายบนจอ (เทียบกับกรอบแผนที่) → ภาพที่บันทึกตรงกับบนจอทุกขนาดจอ */
     const base = layer.getBoundingClientRect();
     const at = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }; };
+    const disc = (cx: number, cy: number, r: number) => {
+      m.beginPath();
+      m.arc(cx, cy, r, 0, Math.PI * 2);
+    };
     for (const o of people) {
-      const b = o.box!;
+      /* เหรียญ: ขอบเงิน → ขอบน้ำเงินเข้ม → พื้นในวง + รูป (ตัดเป็นวงกลม) */
+      const c = at(o.md), cx = c.x + c.w / 2, cy = c.y + c.h / 2;
       shadow(true);
-      rr(m, b.x + TAG_BORDER / 2, b.y + TAG_BORDER / 2, b.w - TAG_BORDER, b.h - TAG_BORDER, Math.min(40 * LK, (b.h - TAG_BORDER) / 2));
-      m.fillStyle = "#ffffff";
+      disc(cx, cy, c.w / 2);
+      const silver = m.createLinearGradient(0, c.y, 0, c.y + c.h);
+      silver.addColorStop(0, "#dfe6f1");
+      silver.addColorStop(1, "#8d9cb8");
+      m.fillStyle = silver;
       m.fill();
       shadow(false);
-      m.lineWidth = TAG_BORDER;
-      m.strokeStyle = o.p.color;
-      m.stroke();
+      disc(cx, cy, c.w / 2 - RING1 * LK);
+      m.fillStyle = NAVY;
+      m.fill();
+      const i = at(o.inner), ir = i.w / 2, gy = i.y + i.h * 0.35;
+      m.save();
+      disc(i.x + ir, i.y + i.h / 2, ir);
+      m.clip();
+      const glow = m.createRadialGradient(i.x + ir, gy, 0, i.x + ir, gy, ir * 1.25);
+      glow.addColorStop(0, "#ffffff");
+      glow.addColorStop(1, `${o.p.color}55`);
+      m.fillStyle = glow;
+      m.fillRect(i.x, i.y, i.w, i.h);
       if (o.av.complete && o.av.naturalWidth) {
-        const r = at(o.av);
-        if (o.p.photo) {
-          /* รูปพนักงาน: ตัดเป็นวงกลมเหมือนบนจอ */
-          m.save();
-          m.beginPath();
-          m.arc(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) / 2, 0, Math.PI * 2);
-          m.clip();
-          m.drawImage(o.av, r.x, r.y, r.w, r.h);
-          m.restore();
-        } else m.drawImage(o.av, r.x, r.y, r.w, r.h);
+        /* เต็มวง ชิดบน (เหมือน object-fit: cover; object-position: top) */
+        const nw = o.av.naturalWidth, nh = o.av.naturalHeight, k = Math.max(i.w / nw, i.h / nh);
+        const sw = i.w / k, sh = i.h / k;
+        m.drawImage(o.av, (nw - sw) / 2, 0, sw, sh, i.x, i.y, i.w, i.h);
       }
+      m.restore();
+      /* ชื่อ: สีส้มทอง ขอบน้ำเงิน */
       m.textAlign = "center";
-      m.font = `700 ${NAME_PX * LK}px ${FONT}`;
-      m.fillStyle = "#16204a";
-      const n = at(o.nm);
-      m.fillText(o.p.label, n.x + n.w / 2, n.y + n.h / 2);
+      m.font = `800 ${NAME_PX * LK}px ${FONT}`;
+      const n = at(o.nm), nx = n.x + n.w / 2, ny = n.y + n.h / 2;
+      m.shadowColor = "rgba(0,0,0,.35)";
+      m.shadowBlur = 4;
+      m.shadowOffsetY = 3;
+      m.lineJoin = "round";
+      m.lineWidth = 4;
+      m.strokeStyle = NAVY;
+      m.strokeText(o.p.label, nx, ny);
+      shadow(false);
+      m.fillStyle = NAME_FG;
+      m.fillText(o.p.label, nx, ny);
+      /* ป้ายเวลาพัก: ขอบน้ำเงิน + เงาทึบมุมขวาล่าง */
       if (o.p.sub) {
         const r = at(o.sb);
-        rr(m, r.x, r.y, r.w, r.h, 10 * LK);
+        rr(m, r.x + 2, r.y + 2, r.w, r.h, 6);
+        m.fillStyle = TAB_FG;
+        m.fill();
+        rr(m, r.x + TAB_EDGE / 2, r.y + TAB_EDGE / 2, r.w - TAB_EDGE, r.h - TAB_EDGE, 6);
         m.fillStyle = o.p.subBg ?? "#eef1f6";
         m.fill();
+        m.lineWidth = TAB_EDGE;
+        m.strokeStyle = TAB_FG;
+        m.stroke();
         m.font = `700 ${SUB_PX * LK}px ${FONT}`;
         m.fillStyle = o.p.subFg ?? "#16204a";
         m.fillText(o.p.sub, r.x + r.w / 2, r.y + r.h / 2);
