@@ -15,6 +15,8 @@ import { MISSING_KEYS, MISSING_LABEL, missingFields, type MissingKey } from "@/l
 import { ResignDialog } from "@/components/ResignDialog";
 import { thaiDate } from "@/lib/format";
 import { inScope } from "@/lib/view-scope";
+import { usePhotoUrls } from "@/lib/photos";
+import { FramedPhoto } from "@/components/FramedPhoto";
 
 const PAGE = 100;
 
@@ -90,6 +92,9 @@ export default function EmployeesPage() {
         : a.employee_code.localeCompare(b.employee_code)
       : a.status === "active" ? -1 : 1,
   );
+  // รูปพนักงาน: ขอลิงก์เฉพาะคนที่มีรูปและแสดงอยู่ในหน้านี้ · คนที่ผู้ใช้ไม่มีสิทธิ์ดูรูป = ตัวอักษรแรกของชื่อเหมือนเดิม
+  const photoIds = shown.slice(0, limit).filter((r) => r.avatar_url).map((r) => r.id);
+  const photos = usePhotoUrls(photoIds);
   const resignedShown = shown.filter((r) => r.status !== "active").length;
   const firstResigned = shown.findIndex((r) => r.status !== "active");
 
@@ -236,9 +241,19 @@ export default function EmployeesPage() {
                   : []),
                 <li key={r.id} className="flex items-stretch gap-2">
                   <Link href={`/employees/${r.id}`} className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-3.5 ring-1 ring-line hover:ring-brand/40 ${r.status === "active" ? "bg-white" : "bg-[#f6f7fa] opacity-80"}`}>
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#eaf0fb] text-[15px] font-bold text-brand" aria-hidden="true">
-                      {r.first_name_th.slice(0, 1)}
-                    </span>
+                    {photos.get(r.id) ? (
+                      <span className="block shrink-0 rounded-full bg-gradient-to-b from-[#dfe6f1] to-[#8d9cb8] p-[3px] shadow-[0_2px_6px_rgba(17,28,65,0.25)]" aria-hidden="true">
+                        <span className="block rounded-full bg-[#1b2a5c] p-[2px]">
+                          <span className="block h-14 w-14 overflow-hidden rounded-full bg-white">
+                            <FramedPhoto src={photos.get(r.id)!} />
+                          </span>
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#eaf0fb] text-[15px] font-bold text-brand" aria-hidden="true">
+                        {r.first_name_th.slice(0, 1)}
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">
                         {fullName(r)} {r.nickname && <span className="font-normal text-muted">({r.nickname})</span>}

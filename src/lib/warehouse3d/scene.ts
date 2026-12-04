@@ -8,6 +8,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MAP_NEIGHBOR, WAREHOUSE_MAPS } from "./maps";
 import { workerIconUrl } from "../worker-icon";
+import { NO_FRAME, frameSrcRect, photoFrame } from "../photo-frame";
 import type { ViewMode, WhMap } from "./types";
 
 /** ตัวคนบนแผนที่ (หน้าผังตำแหน่ง) · x/y = พิกัดผัง */
@@ -876,8 +877,9 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   };
   /* ป้ายรายคนแบบเหรียญ เหมือนการ์ดในหน้าผังตำแหน่ง (ผู้ใช้ขอ 3 ธ.ค. 2569):
      รูปพนักงาน (หรือการ์ตูนสีตามตำแหน่ง) ในวงกลมขอบเงิน+น้ำเงินเข้ม · ชื่อตัวหนาสีส้มทองขอบน้ำเงินทับขอบล่างของวง
-     · ใต้ชื่อเป็นป้ายเวลาพัก (สีตามเวลาพัก) · ภาพที่บันทึกวาดตามตำแหน่งจริงของแต่ละส่วนในป้าย */
-  const NAME_PX = 26, NAME_LH = 32, SUB_PX = 19, SUB_LH = 26, AV_PX = 64, RING1 = 4, RING2 = 3, NAME_OVER = 12, TAB_EDGE = 2, GROUP_PX = 24;
+     · ใต้ชื่อเป็นป้ายเวลาพัก (สีตามเวลาพัก) · ภาพที่บันทึกวาดตามตำแหน่งจริงของแต่ละส่วนในป้าย
+     4 ธ.ค. 2569: ผู้ใช้บอกว่ารูปเล็ก → วงใหญ่ขึ้น (64→80) และรูปจริงซูมเข้าหาหน้า+ไหล่ตามกรอบที่ตั้งไว้ (photo-frame.ts) */
+  const NAME_PX = 26, NAME_LH = 32, SUB_PX = 19, SUB_LH = 26, AV_PX = 80, RING1 = 4, RING2 = 3, NAME_OVER = 14, TAB_EDGE = 2, GROUP_PX = 24;
   const NAME_FG = "#ffb21a", NAVY = "#1b2a5c", TAB_FG = "#24345c";
   const NAME_OUTLINE = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]].map(([x, y]) => `${x}px ${y}px 0 ${NAVY}`).join(",") + ",0 3px 4px rgba(0,0,0,.35)";
   const lk = (n: number) => `calc(var(--lk,1)*${n}px)`;
@@ -951,7 +953,14 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       /* กำลังลากคนนี้อยู่ = คงตำแหน่งบนจอไว้ก่อน */
       o.p = drag?.ids.includes(p.id) ? { ...p, x: o.p.x, y: o.p.y } : inside(p);
       const icon = p.photo ?? workerIconUrl(p.color, p.seed ?? p.id);
-      if (o.av.getAttribute("src") !== icon) o.av.src = icon;
+      if (o.av.getAttribute("src") !== icon) {
+        o.av.src = icon;
+        /* รูปจริง: ซูมตามกรอบ · การ์ตูน: เต็มวงชิดบนเหมือนเดิม */
+        const f = p.photo ? photoFrame(p.photo) : NO_FRAME;
+        o.av.style.objectPosition = p.photo ? "center" : "top";
+        o.av.style.transform = f.z > 1 ? `scale(${f.z})` : "";
+        o.av.style.transformOrigin = `${f.ox}% ${f.oy}%`;
+      }
       o.nm.textContent = p.label;
       o.sb.textContent = p.sub ?? "";
       o.sb.style.display = p.sub ? "" : "none";
@@ -1207,10 +1216,16 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       m.fillStyle = glow;
       m.fillRect(i.x, i.y, i.w, i.h);
       if (o.av.complete && o.av.naturalWidth) {
-        /* เต็มวง ชิดบน (เหมือน object-fit: cover; object-position: top) */
-        const nw = o.av.naturalWidth, nh = o.av.naturalHeight, k = Math.max(i.w / nw, i.h / nh);
-        const sw = i.w / k, sh = i.h / k;
-        m.drawImage(o.av, (nw - sw) / 2, 0, sw, sh, i.x, i.y, i.w, i.h);
+        const nw = o.av.naturalWidth, nh = o.av.naturalHeight;
+        if (o.p.photo) {
+          /* รูปจริง: ส่วนเดียวกับบนจอ (ซูมตามกรอบรูป) */
+          const r = frameSrcRect(photoFrame(o.p.photo), nw, nh);
+          m.drawImage(o.av, r.sx, r.sy, r.sw, r.sh, i.x, i.y, i.w, i.h);
+        } else {
+          /* การ์ตูน: เต็มวง ชิดบน (เหมือน object-fit: cover; object-position: top) */
+          const k = Math.max(i.w / nw, i.h / nh), sw = i.w / k, sh = i.h / k;
+          m.drawImage(o.av, (nw - sw) / 2, 0, sw, sh, i.x, i.y, i.w, i.h);
+        }
       }
       m.restore();
       /* ชื่อ: สีส้มทอง ขอบน้ำเงิน */

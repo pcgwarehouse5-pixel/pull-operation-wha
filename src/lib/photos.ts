@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/AuthProvider";
 import { sb } from "./supabase";
+import { frameTag, type Frame } from "./photo-frame";
 
 const BUCKET = "avatars";
 const SIZE = 360; // px · พอสำหรับไอคอนในผังและภาพแคปความละเอียดสูง
@@ -38,11 +39,11 @@ export async function squarePhoto(file: File): Promise<{ blob: Blob; ext: "webp"
   }
 }
 
-/** อัปโหลดรูปใหม่ของ userId แล้วบันทึกลงข้อมูลพนักงาน · ลบรูปเก่าทิ้ง · คืน path ใหม่ */
-export async function savePhoto(userId: string, file: File, oldPath: string | null): Promise<string> {
-  const { blob, ext } = await squarePhoto(file);
-  const path = `${userId}/${crypto.randomUUID().slice(0, 12)}.${ext}`;
-  const up = await sb().storage.from(BUCKET).upload(path, blob, { contentType: blob.type, upsert: false });
+/** อัปโหลดรูป (ที่ตัดเป็นจัตุรัสแล้ว) ของ userId แล้วบันทึกลงข้อมูลพนักงาน · ลบรูปเก่าทิ้ง · คืน path ใหม่
+ *  ชื่อไฟล์มีกรอบรูป (ซูม/จุดยึด) อยู่ด้วย ดู photo-frame.ts */
+export async function uploadPhoto(userId: string, blob: Blob, ext: "webp" | "jpg", oldPath: string | null, frame: Frame): Promise<string> {
+  const path = `${userId}/${crypto.randomUUID().slice(0, 12)}${frameTag(frame)}.${ext}`;
+  const up = await sb().storage.from(BUCKET).upload(path, blob, { contentType: blob.type || (ext === "jpg" ? "image/jpeg" : "image/webp"), upsert: false });
   if (up.error) throw new Error(`อัปโหลดรูปไม่สำเร็จ: ${up.error.message}`);
   const { error } = await sb().from("profiles").update({ avatar_url: path }).eq("id", userId);
   if (error) {

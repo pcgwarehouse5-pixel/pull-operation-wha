@@ -27,6 +27,7 @@ import { WorkerIcon } from "@/components/pull/WorkerIcon";
 import { EcomRemark } from "@/components/pull/EcomRemark";
 import { breakPair, breakShort, breakSlots, type BreakSlot } from "@/lib/break-times";
 import { usePhotoUrls } from "@/lib/photos";
+import { FramedPhoto } from "@/components/FramedPhoto";
 
 /* สีเวลาพักตามลำดับในผลัด (ผู้ใช้กำหนด 28 พ.ย. 2569): รอบที่ 1 เหลืองสว่าง · 2 ฟ้าสว่าง · 3 เขียวสว่าง (ผลัดดึกไล่ลำดับเดียวกัน) */
 const BREAK_COLORS = ["#ffe500", "#2ec5ff", "#3ee66b", "#ff9ecd", "#c9a7ff", "#ffb35c"];
@@ -529,15 +530,14 @@ export default function LayoutPage() {
   );
 }
 
-/** รูปพนักงานในวงกลม 2 ชั้น (ขอบนอกเงิน · ขอบในน้ำเงินเข้ม) · ยังไม่มีรูป = ไอคอนการ์ตูนสีตามตำแหน่ง */
+/** รูปพนักงานในวงกลม 2 ชั้น (ขอบนอกเงิน · ขอบในน้ำเงินเข้ม) · รูปซูมเข้าหาหน้า+ไหล่ตามกรอบที่ตั้งไว้ · ยังไม่มีรูป = ไอคอนการ์ตูนสีตามตำแหน่ง */
 function Medallion({ color, seed, photo }: { color: string; seed: string; photo?: string }) {
   return (
     <span className="block rounded-full bg-gradient-to-b from-[#dfe6f1] to-[#8d9cb8] p-[5px] shadow-[0_6px_14px_rgba(17,28,65,0.28)]">
       <span className="block rounded-full bg-[#1b2a5c] p-1">
         <span className="block h-[104px] w-[104px] overflow-hidden rounded-full sm:h-[116px] sm:w-[116px]" style={{ background: `radial-gradient(circle at 50% 35%, #ffffff, ${color}55)` }}>
           {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- ลิงก์ชั่วคราวจากที่เก็บแบบปิด
-            <img src={photo} alt="" className="h-full w-full object-cover object-top" />
+            <FramedPhoto src={photo} />
           ) : (
             <span className="flex h-full w-full items-end justify-center"><WorkerIcon color={color} seed={seed} size={100} /></span>
           )}
