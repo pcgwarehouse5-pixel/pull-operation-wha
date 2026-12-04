@@ -70,8 +70,9 @@ test("แอดมินที่สังกัดทั้งคลัง 5 �
   await db.query(`insert into public.user_warehouses (user_id, warehouse_id) values ($1, $2)`, [U.admin5, SHOP_WH]);
   const seen = await codes(db, U.admin5, `select employee_code from public.profiles`);
   assert.ok(seen.includes("SE") && seen.includes("E5"));
-  assert.equal((await as(db, U.admin5, () => q1(db, `select public.can_approve_user($1) ok`, [P.shopEmp]))).ok, true);
   assert.equal((await as(db, U.admin5, () => q1(db, `select public.can_supervise_warehouse($1) ok`, [SHOP_WH]))).ok, true);
+  // หน้าร้านอนุมัติตามตำแหน่ง (0045): แอดมินดูแลได้ แต่อนุมัติคำขอของพนักงานหน้าร้านไม่ได้
+  assert.equal((await as(db, U.admin5, () => q1(db, `select public.can_approve_user($1) ok`, [P.shopEmp]))).ok, false);
 });
 
 test("ตารางกะ/ลงเวลา/สิทธิ์ระดับคลัง: ข้ามหน่วยงานไม่ได้ทั้งดูและแก้", async () => {

@@ -20,7 +20,7 @@ import { useOptions } from "@/lib/useOptions";
 import { shortDay, thaiDateTime } from "@/lib/format";
 import { isGlobal, isManagerRole } from "@/lib/types";
 import {
-  THAI_DAYS_SHORT, VIEW_SPANS, addDays, addMonths, cellOf, currentMonth, keepSameMap, keepSameRows, keepSameSet, mergeGrid, monthDates, monthsIn, shiftDef, shiftTimeText, spanDates, splitByMonth, stage,
+  THAI_DAYS_SHORT, VIEW_SPANS, addDays, addMonths, cellOf, currentMonth, keepSameMap, keepSameRows, keepSameSet, mergeGrid, monthDates, monthsIn, shiftDef, shiftForUnit, shiftTimeText, spanDates, splitByMonth, stage,
   thaiMonthLabel, thaiMonthShort, keyOf, toRows, todayIso, weekday, type Cell, type Change, type Grid, type ShiftDef, type ViewSpan,
 } from "@/lib/shifts";
 
@@ -34,7 +34,7 @@ const SPAN_KEY = "wha-shifts-span";
 
 // scope "staff" = ตารางกะปกติ (ไม่รวมหัวหน้าคลัง) · "lead" = ตารางกะหัวหน้าคลัง (แก้ได้เฉพาะผู้จัดการ)
 export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lead" }) {
-  const { profile: me, warehouses, myWarehouseIds, demo } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, demo, allUnits } = useApp();
   const lead = scope === "lead";
   const canEdit = !lead || isManagerRole(me.role);
   const audience = lead ? "หัวหน้าคลัง" : "พนักงาน";
@@ -111,7 +111,12 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
   );
 
   const defs = useMemo(() => new Map((opts.shift_type ?? []).map((o) => [o.value, shiftDef(o)])), [opts.shift_type]);
-  const activeDefs = useMemo(() => (opts.shift_type ?? []).filter((o) => o.is_active).map(shiftDef), [opts.shift_type]);
+  // รหัสกะที่ระบุหน่วยงาน (extra.units เช่น กะของหน้าร้าน) ให้เลือกได้เฉพาะคลังของหน่วยงานนั้น
+  const unitCode = allUnits.find((u) => u.id === warehouses.find((w) => w.id === wh)?.unit_id)?.code ?? "";
+  const activeDefs = useMemo(
+    () => (opts.shift_type ?? []).filter((o) => o.is_active && shiftForUnit(o, unitCode)).map(shiftDef),
+    [opts.shift_type, unitCode],
+  );
   const posOrder = useMemo(() => new Map((opts.position ?? []).map((o, i) => [o.value, i])), [opts.position]);
   const nEcom = Object.keys(ecomPending).length;
   const nChanges = Object.keys(pending).length + nEcom;

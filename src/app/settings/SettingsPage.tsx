@@ -34,7 +34,7 @@ const CATEGORIES: { key: string; label: string; hint: string }[] = [
 type Form = { id?: string; value: string; label: string; sort_order: string; is_active: boolean; start_time: string; end_time: string; bg: string; extra: Record<string, unknown> };
 
 export default function SettingsPage() {
-  const { preview, demo } = useApp();
+  const { preview, demo, allUnits } = useApp();
   const [cat, setCat] = useState(CATEGORIES[0].key);
   const [rows, setRows] = useState<DropdownOption[] | null>(null);
   const [err, setErr] = useState("");
@@ -134,7 +134,10 @@ export default function SettingsPage() {
                       {o.label} {o.value !== o.label && <span className="font-normal text-muted">({o.value})</span>}
                     </p>
                     {isShift && o.extra.start_time ? (
-                      <p className="text-[14px] text-muted">เวลา {String(o.extra.start_time)} - {String(o.extra.end_time)}</p>
+                      <p className="text-[14px] text-muted">
+                        เวลา {String(o.extra.start_time)} - {String(o.extra.end_time)}
+                        {Array.isArray(o.extra.units) && o.extra.units.length > 0 && ` · เฉพาะ ${(o.extra.units as string[]).map((c) => allUnits.find((u) => u.code === c)?.name ?? c).join(", ")}`}
+                      </p>
                     ) : null}
                     {cat === "leave_type" && o.extra.my ? <p className="text-[14px] text-muted">พม่า: {String(o.extra.my)}</p> : null}
                     {cat === "pull_break_time" && (
@@ -169,6 +172,10 @@ function OptionForm({ category, categoryLabel, isShift, initial, preview, onClos
   const isBreak = category === "pull_break_time";
   const brk = { shift: String(f.extra.shift ?? ""), second: String(f.extra.second ?? ""), note: String(f.extra.second_note ?? "") };
   const setExtra = (k: string, v: string) => setF((x) => ({ ...x, extra: { ...x.extra, [k]: v || undefined } }));
+  // รหัสกะเฉพาะหน่วยงาน (extra.units)
+  const { allUnits } = useApp();
+  const units = Array.isArray(f.extra.units) ? (f.extra.units as string[]) : [];
+  const setUnits = (u: string[]) => setF((x) => ({ ...x, extra: { ...x.extra, units: u.length ? u : undefined } }));
 
   async function save() {
     if (!f.value.trim() || !f.label.trim()) return setErr("กรุณาใส่รหัสและชื่อที่แสดง");
@@ -227,6 +234,20 @@ function OptionForm({ category, categoryLabel, isShift, initial, preview, onClos
               <input type="color" className={`${inputCls} p-1`} value={f.bg} onChange={(e) => set("bg", e.target.value)} />
             </Field>
           </div>
+        )}
+        {isShift && allUnits.length > 1 && (
+          <fieldset className="rounded-xl bg-paper p-3">
+            <legend className="px-1 text-[14px] font-semibold">ใช้กับหน่วยงาน</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {allUnits.map((u) => (
+                <label key={u.id} className="flex min-h-11 items-center gap-2">
+                  <input type="checkbox" className="h-5 w-5" checked={units.includes(u.code)} onChange={() => setUnits(units.includes(u.code) ? units.filter((c) => c !== u.code) : [...units, u.code])} />
+                  {u.name}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-[13px] text-muted">ไม่ติ๊กเลย = ใช้ได้ทุกหน่วยงาน · ติ๊กแล้วรหัสกะนี้จะให้เลือกเฉพาะคลังของหน่วยงานที่ติ๊ก</p>
+          </fieldset>
         )}
         {isBreak && (
           <div className="space-y-3 rounded-xl bg-paper p-3">

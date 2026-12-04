@@ -14,7 +14,8 @@ import { EMP_COLS, empName, type Emp } from "@/components/shifts/common";
 import { errText, fetchAll, sb } from "@/lib/supabase";
 import { inScope } from "@/lib/view-scope";
 import { useOptions, labelOf } from "@/lib/useOptions";
-import { ROLE_RANK, canApproveRole, isGlobal, type AppRole } from "@/lib/types";
+import { isGlobal, type AppRole } from "@/lib/types";
+import { useApprovalRights } from "@/lib/useApprovalRights";
 import { addDays, todayIso } from "@/lib/shifts";
 import { type LeaveApproval, type LeaveBalance, type LeaveRequest } from "@/lib/attendance";
 import { leaveDue, sortLeaveQueue } from "@/lib/leave-queue";
@@ -37,6 +38,7 @@ export default function LeaveApprovalsPage() {
   const [onBehalf, setOnBehalf] = useState<Emp | "pick" | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
+  const rights = useApprovalRights((rows ?? []).map((r) => r.user_id));
 
   const load = useCallback(async () => {
     setRows(null);
@@ -92,12 +94,11 @@ export default function LeaveApprovalsPage() {
     load();
   }
 
-  // อนุมัติระดับถัดไป (ตรงกับ can_approve_user ในฐานข้อมูล) · ขั้นที่ 2 ต้องเป็นผู้จัดการแผนกขึ้นไป
-  const mgr = ROLE_RANK[me.role] >= 4;
-  const levelOk = (r: Row) => canApproveRole(me.role, r.profiles.role ?? "employee", global || myWarehouseIds.includes(r.profiles.warehouse_id ?? ""));
-  const canAct = (r: Row) => r.user_id !== me.id && levelOk(r) && !(r.status === "pending" && r.steps_done >= 1 && !mgr);
+  // สิทธิ์อนุมัติรายคนจากฐานข้อมูล (หน้าร้านใช้ลำดับตามตำแหน่ง) · ขั้นที่ 2 ต้องเป็นผู้ที่อนุมัติจบได้
+  const right = (r: Row) => rights(r.user_id, r.profiles.role, global || myWarehouseIds.includes(r.profiles.warehouse_id ?? ""));
+  const canAct = (r: Row) => r.user_id !== me.id && right(r).can && !(r.status === "pending" && r.steps_done >= 1 && !right(r).final);
   const waitText = (r: Row) =>
-    r.user_id === me.id ? "ใบลาของคุณเอง ต้องให้คนอื่นอนุมัติ" : !levelOk(r) ? "รอระดับที่สูงกว่าอนุมัติ (ผู้จัดการแผนกขึ้นไป)" : "รอผู้จัดการแผนกขึ้นไปอนุมัติขั้นที่ 2";
+    r.user_id === me.id ? "ใบลาของคุณเอง ต้องให้คนอื่นอนุมัติ" : !right(r).can ? "รอผู้มีสิทธิ์ระดับสูงกว่าอนุมัติ" : "รอผู้จัดการแผนกขึ้นไปอนุมัติขั้นที่ 2";
   const today = todayIso();
   const overdue = tab === "pending" ? (rows ?? []).filter((r) => r.end_date < today).length : 0;
 
@@ -167,7 +168,7 @@ export default function LeaveApprovalsPage() {
                             {r.status === "cancel_requested" ? "ไม่ให้ยกเลิก" : "ไม่อนุมัติ"}
                           </Button>
                           <Button size="sm" className="flex-1" disabled={busy} onClick={() => decide(r, true)}>
-                            {r.status === "cancel_requested" ? "อนุมัติการยกเลิก" : r.steps_required > 1 && r.steps_done === 0 && !mgr ? "อนุมัติ (ส่งต่อผู้จัดการ)" : "อนุมัติ"}
+                            {r.status === "cancel_requested" ? "อนุมัติการยกเลิก" : r.steps_required > 1 && r.steps_done === 0 && !right(r).final ? "อนุมัติ (ส่งต่อผู้จัดการ)" : "อนุมัติ"}
                           </Button>
                         </div>
                       ) : (

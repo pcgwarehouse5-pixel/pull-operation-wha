@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   monthDates, addMonths, addDays, weekday, thaiMonthLabel, currentMonth, shiftDef, shiftTimeText,
   stage, mergeGrid, toRows, cellOf, copyFromPrevious, repeatPattern, holidayFill, countByDay, generatePlan,
-  spanDates, monthsIn, splitByMonth, thaiMonthShort, keyOf,
+  spanDates, monthsIn, splitByMonth, thaiMonthShort, keyOf, shiftForUnit,
 } from "../src/lib/shifts.ts";
 
 test("ช่วงที่แสดง: 1 เดือน เดือนครึ่ง 2 เดือน ต่อเนื่องไม่ขาดวัน ข้ามปีและกุมภาพันธ์ได้", () => {
@@ -137,4 +137,14 @@ test("วางกะอัตโนมัติ: คนพอดีความ
     needs: [{ shift: "STD1", start: 480, end: 1020, counts: { RT: 1 } }], previousLast: { a: needs[1] },
   });
   assert.equal(carry.assignments.a["2026-12-01"], "OFF");
+});
+
+test("รหัสกะเฉพาะหน่วยงาน: กะหน้าร้านไม่โผล่ในคลัง WHA · กะทั่วไปใช้ได้ทุกหน่วยงาน", () => {
+  const shop = { extra: { start_time: "11:00", end_time: "20:00", units: ["SHOP5"] } };
+  const all = { extra: { start_time: "08:00", end_time: "17:00" } };
+  assert.equal(shiftForUnit(shop, "SHOP5"), true);
+  assert.equal(shiftForUnit(shop, "WHA"), false);
+  assert.equal(shiftForUnit(shop, ""), false);
+  assert.equal(shiftForUnit(all, "WHA"), true);
+  assert.equal(shiftForUnit({ extra: { units: [] } }, "WHA"), true);
 });

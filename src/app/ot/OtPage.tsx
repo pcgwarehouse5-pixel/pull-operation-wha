@@ -10,7 +10,8 @@ import { RejectModal } from "@/components/attendance/RejectModal";
 import { empName } from "@/components/shifts/common";
 import { errText, sb } from "@/lib/supabase";
 import { shortDay, thaiTime } from "@/lib/format";
-import { canApproveRole, isGlobal, type AppRole } from "@/lib/types";
+import { isGlobal, type AppRole } from "@/lib/types";
+import { useApprovalRights } from "@/lib/useApprovalRights";
 import { addDays, todayIso } from "@/lib/shifts";
 import { APPROVAL, DAY_TYPE, fmtHours, otBuckets, rateLabel, type TeamOtRow } from "@/lib/ot";
 
@@ -27,6 +28,7 @@ export default function OtPage() {
   const [rows, setRows] = useState<TeamOtRow[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [roles, setRoles] = useState<Record<string, AppRole>>({});
+  const rights = useApprovalRights((rows ?? []).map((r) => r.user_id));
   const [reject, setReject] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -49,7 +51,7 @@ export default function OtPage() {
 
   const waitingRows = (rows ?? []).filter((r) => r.approval === "pending" || r.approval === "changed");
   const shown = filter === "all" ? (rows ?? []) : filter === "waiting" ? waitingRows : (rows ?? []).filter((r) => r.approval === filter);
-  const canDecide = (r: TeamOtRow) => r.user_id !== me.id && canApproveRole(me.role, roles[r.user_id] ?? "employee", true);
+  const canDecide = (r: TeamOtRow) => r.user_id !== me.id && rights(r.user_id, roles[r.user_id]).can;
   const selectable = shown.filter(canDecide);
   const approvedSum = otBuckets((rows ?? []).filter((r) => r.approval === "approved"));
 

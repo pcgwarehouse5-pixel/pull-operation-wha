@@ -13,7 +13,8 @@ import { empName } from "@/components/shifts/common";
 import { errText, fetchAll, sb } from "@/lib/supabase";
 import { downloadCsv } from "@/lib/csv";
 import { shortDay, thaiTime } from "@/lib/format";
-import { canApproveRole, isGlobal, type AppRole } from "@/lib/types";
+import { isGlobal, type AppRole } from "@/lib/types";
+import { useApprovalRights } from "@/lib/useApprovalRights";
 import { addDays, addMonths, currentMonth, monthDates, thaiMonthLabel, todayIso } from "@/lib/shifts";
 import { PROBLEM, STATUS, hhmm, type AttendanceStatus, type Correction, type TeamAttendanceRow } from "@/lib/attendance";
 
@@ -283,6 +284,7 @@ function MonthTab({ wh, whName, setMsg }: { wh: string; whName: string; setMsg: 
 function FixTab({ wh, hidden, setMsg, setCount }: { wh: string; hidden: boolean; setMsg: (m: Msg | null) => void; setCount: (n: number) => void }) {
   const { profile: me, demo } = useApp();
   const [rows, setRows] = useState<Fix[] | null>(null);
+  const rights = useApprovalRights((rows ?? []).map((c) => c.user_id));
   const [reject, setReject] = useState<Fix | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -346,8 +348,8 @@ function FixTab({ wh, hidden, setMsg, setCount }: { wh: string; hidden: boolean;
                 <p className="text-[14px] text-muted">เหตุผล: {c.reason}</p>
                 {c.user_id === me.id ? (
                   <p className="mt-2 text-[14px] text-muted">คำขอของคุณเอง ต้องให้คนอื่นอนุมัติ</p>
-                ) : !canApproveRole(me.role, c.profiles.role ?? "employee", true) ? (
-                  <p className="mt-2 text-[14px] text-muted">รอระดับที่สูงกว่าอนุมัติ (ผู้จัดการแผนกขึ้นไป)</p>
+                ) : !rights(c.user_id, c.profiles.role).can ? (
+                  <p className="mt-2 text-[14px] text-muted">รอผู้มีสิทธิ์ระดับสูงกว่าอนุมัติ</p>
                 ) : (
                   <div className="mt-3 flex gap-2">
                     <Button size="sm" variant="secondary" className="flex-1" disabled={busy} onClick={() => setReject(c)}>ไม่อนุมัติ</Button>

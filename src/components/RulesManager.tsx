@@ -51,6 +51,11 @@ const META: Meta[] = [
   { group: "เบี้ยขยัน/ค่าเดินทาง", key: "diligence.employment_types", label: "ประเภทพนักงานที่ได้เบี้ยขยัน", hint: "ไม่เลือกเลย = ทุกประเภท", kind: "types", source: "employment" },
   { group: "เบี้ยขยัน/ค่าเดินทาง", key: "diligence.excluded_warehouses", label: "คลังที่ไม่มีเบี้ยขยัน", hint: "พนักงานที่มีคลังหลักเป็นคลังที่เลือก จะไม่มีเบี้ยขยัน (เช่น หน้าร้านคลัง 5) · ไม่เลือกเลย = ทุกคลังมีเบี้ยขยัน", kind: "types", source: "warehouse" },
   { group: "เบี้ยขยัน/ค่าเดินทาง", key: "travel.rate_per_day", label: "ค่าเดินทางต่อวันที่มาทำงาน", unit: "บาท", hint: "เฉพาะพนักงานที่ติ๊ก \"ได้ค่าเดินทาง\" ในทะเบียน", kind: "number", min: 0, max: 5000 },
+  {
+    group: "ลา", key: "approval.position_levels", label: "ลำดับอนุมัติตามตำแหน่ง (ใบลา · ขอแก้เวลา · OT)", kind: "fields",
+    hint: "ใส่ ตำแหน่ง=ระดับ คั่นด้วยจุลภาค · ตำแหน่งที่ไม่ใส่ = 0 (พนักงานทั่วไป) · อนุมัติได้เมื่อระดับสูงกว่าผู้ยื่นและอยู่หน่วยงานเดียวกัน · อนุมัติครั้งเดียวจบ · เว้นว่าง = ใช้ระดับบทบาทเหมือนเดิม",
+    fields: [{ k: "SHOP5", label: "หน้าร้านคลัง 5", max: 500, codes: true, tag: "หน้าร้าน" }],
+  },
   { group: "ตารางกะ", key: "shifts.lead_positions", label: "ตำแหน่งที่อยู่ในตารางกะหัวหน้าคลัง", hint: "คนตำแหน่งนี้ (และผู้จัดการแผนก) แยกไปอยู่ตารางกะหัวหน้าคลัง ซึ่งแก้ได้เฉพาะผู้จัดการ", kind: "types", source: "position" },
   {
     group: "ตารางกะ", key: "shifts.ecom", label: "มอบหมายงาน ECOM ในตารางกะ", kind: "fields",
@@ -372,7 +377,7 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
           const codes: Record<string, string> = {};
           for (const part of v.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean)) {
             const [c, t] = part.split("=").map((x) => x.trim());
-            if (!c || !t || c.length > 30 || t.length > 6) return `รหัสกะเขียนแบบ STD1=1 คั่นด้วยจุลภาค (ผิดที่ "${part}")`;
+            if (!c || !t || c.length > 60 || t.length > 6) return `${fd.label}: เขียนแบบ ชื่อ=ค่า คั่นด้วยจุลภาค (ผิดที่ "${part}")`;
             codes[c] = t;
           }
           out[fd.k] = codes;

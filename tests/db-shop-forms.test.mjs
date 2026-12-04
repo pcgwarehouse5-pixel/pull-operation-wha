@@ -22,9 +22,10 @@ async function base() {
       ('leave_type', 'vacation', 'พักผ่อน', '{}'), ('leave_type', 'ordination', 'บวช', '{}');
     insert into public.app_settings (key, effective_from, value) values ('leave.quota', '2027-01-01', '{"sick": 30, "personal": 6, "vacation": 12}');
   `);
-  for (const [id, code, role] of [[P.shopSup, "SS1", "supervisor"], [P.shopEmp, "SE1", "employee"]]) {
+  // หน้าร้านอนุมัติตามตำแหน่ง (0045): หัวหน้าเป็นผู้จัดการฝ่าย
+  for (const [id, code, role, pos] of [[P.shopSup, "SS1", "supervisor", "ผู้จัดการฝ่าย"], [P.shopEmp, "SE1", "employee", "พนักงาน"]]) {
     await db.query(`insert into auth.users (id, email) values ($1, $2)`, [id, `${code.toLowerCase()}@wha.local`]);
-    await db.query(`insert into public.profiles (id, employee_code, first_name_th, role, warehouse_id) values ($1, $2, $3, $4, $5)`, [id, code, `ชื่อ ${code}`, role, SHOP_WH]);
+    await db.query(`insert into public.profiles (id, employee_code, first_name_th, role, position, warehouse_id) values ($1, $2, $3, $4, $5, $6)`, [id, code, `ชื่อ ${code}`, role, pos, SHOP_WH]);
   }
   return db;
 }

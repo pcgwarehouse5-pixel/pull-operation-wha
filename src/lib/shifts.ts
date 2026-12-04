@@ -117,6 +117,12 @@ export function shiftDef(o: Pick<DropdownOption, "value" | "label" | "extra">): 
   };
 }
 
+/** รหัสกะนี้ให้เลือกในคลังของหน่วยงานนี้ได้ไหม (extra.units ว่าง = ทุกหน่วยงาน เช่น ["SHOP5"] = เฉพาะหน้าร้าน) */
+export function shiftForUnit(o: Pick<DropdownOption, "extra">, unitCode: string): boolean {
+  const u = o.extra?.units;
+  return !Array.isArray(u) || u.length === 0 || u.includes(unitCode);
+}
+
 export function fmtMinutes(m: number): string {
   return `${pad(Math.floor((m % 1440) / 60))}:${pad(m % 60)}`;
 }
