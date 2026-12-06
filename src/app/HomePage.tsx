@@ -111,7 +111,7 @@ export default function HomePage() {
       {boss && (pending.leave > 0 || pending.fix > 0) && (
         <section className="mb-4">
           <h2 className="mb-2 px-1 text-[15px] font-bold text-ink">{t("home.waitingYou")}</h2>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
             {pending.leave > 0 && <Waiting href="/leave/approvals" n={pending.leave} label={t("home.leavePending")} icon="leave" />}
             {pending.fix > 0 && <Waiting href="/attendance/team" n={pending.fix} label={t("home.fixPending")} icon="clock" />}
           </div>
@@ -120,7 +120,7 @@ export default function HomePage() {
 
       {/* ทางลัด */}
       <h2 className="mb-2 px-1 text-[15px] font-bold text-ink">{t("home.shortcuts")}</h2>
-      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4 min-[1700px]:grid-cols-5">
         {items.map((i) => (
           <li key={i.key}>
             <Link href={i.href} className="group flex h-full min-h-[104px] flex-col gap-1.5 rounded-[20px] bg-white p-3.5 ring-1 ring-line transition hover:ring-brand/40">

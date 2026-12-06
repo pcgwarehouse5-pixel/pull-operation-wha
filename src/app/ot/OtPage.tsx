@@ -152,7 +152,7 @@ export default function OtPage() {
               เลือกทั้งหมด ({selectable.length})
             </label>
           )}
-          <ul className="grid gap-2 lg:grid-cols-2">
+          <ul className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
             {shown.map((r) => {
               const mine = !canDecide(r);
               const on = sel.has(key(r));

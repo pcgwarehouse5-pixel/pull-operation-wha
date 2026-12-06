@@ -19,7 +19,7 @@ export default function MyPositionPage() {
 
   if (!rows)
     return (
-      <AppShell title={t("mp.title")}>
+      <AppShell title={t("mp.title")} narrow>
         <Loading />
       </AppShell>
     );
@@ -30,7 +30,7 @@ export default function MyPositionPage() {
   const label = cur.date === today ? `${t("mp.today")} · ${fmt.day(cur.date)}` : `${t("mp.lastNight")} · ${fmt.day(cur.date)}`;
 
   return (
-    <AppShell title={t("mp.title")}>
+    <AppShell title={t("mp.title")} narrow>
       <PageHelper
         pose="point"
         title={t("mp.title")}

@@ -59,7 +59,7 @@ export default function ProfilePage() {
   ];
 
   return (
-    <AppShell title={t("pf.title")}>
+    <AppShell title={t("pf.title")} narrow>
       <PageHelper pose="hello" title={t("pf.title")}>
         {t("pf.helper")}
       </PageHelper>

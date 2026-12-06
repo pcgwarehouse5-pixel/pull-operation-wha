@@ -138,7 +138,7 @@ function DayTab({ wh, demo, setMsg }: { wh: string; demo: boolean; setMsg: (m: M
           {!shown.length ? (
             <Empty>ไม่มีรายการ</Empty>
           ) : (
-            <ul className="grid gap-2 lg:grid-cols-2">
+            <ul className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
               {shown.map((r) => (
                 <li key={r.user_id}>
                   <Card className="!p-3">
@@ -337,7 +337,7 @@ function FixTab({ wh, hidden, setMsg, setCount }: { wh: string; hidden: boolean;
       ) : !rows.length ? (
         <Empty>ไม่มีคำขอแก้เวลารออนุมัติ</Empty>
       ) : (
-        <ul className="grid gap-2 lg:grid-cols-2">
+        <ul className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
           {rows.map((c) => (
             <li key={c.id}>
               <Card className="!p-3.5">

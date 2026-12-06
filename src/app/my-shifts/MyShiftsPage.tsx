@@ -77,7 +77,7 @@ export default function MyShiftsPage() {
   const today = todayIso();
 
   return (
-    <AppShell title={t("ms.title")}>
+    <AppShell title={t("ms.title")} narrow>
       <PageHelper pose="point" title={t("ms.title")}>
         {t("ms.helper")}
       </PageHelper>

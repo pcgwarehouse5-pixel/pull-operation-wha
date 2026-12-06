@@ -128,7 +128,7 @@ export function HolidaysManager() {
       ) : rows.length === 0 ? (
         <Empty>ยังไม่มีวันหยุดของปีนี้</Empty>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-2 xl:grid-cols-2">
           {rows.map((h) => (
             <li key={h.id}>
               <Card className="!p-3.5">

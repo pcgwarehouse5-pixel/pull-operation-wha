@@ -76,7 +76,7 @@ export default function LeavePage() {
   }
 
   return (
-    <AppShell title={t("lv.title")}>
+    <AppShell title={t("lv.title")} narrow>
       <PageHelper
         pose="docs"
         title={t("lv.title")}
@@ -137,7 +137,7 @@ export default function LeavePage() {
       ) : !reqs.length ? (
         <Empty pose="happy">{t("lv.none")}</Empty>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-2 xl:grid-cols-2">
           {reqs.map((r) => (
             <li key={r.id}>
               <LeaveItem

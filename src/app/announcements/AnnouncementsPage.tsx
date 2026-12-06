@@ -153,7 +153,7 @@ export default function AnnouncementsPage() {
           {title} <Badge tone={tone}>{list.length}</Badge>
         </h2>
         {note && <p className="mb-2 px-1 text-[13px] text-muted">{note}</p>}
-        <ul className="space-y-2.5">
+        <ul className="grid gap-2.5 xl:grid-cols-2">
           {list.map((a) => (
             <li key={a.id}>
               <Card className="!p-3">

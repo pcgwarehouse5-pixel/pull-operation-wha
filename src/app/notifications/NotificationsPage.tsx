@@ -48,7 +48,7 @@ export default function NotificationsPage() {
   const title = (n: Note) => (locale === "my" && KINDS.has(n.kind) ? t(`ntk.${n.kind}` as MsgKey) : n.title);
 
   return (
-    <AppShell title={t("nt.title")}>
+    <AppShell title={t("nt.title")} narrow>
       <PageHelper pose="ask" title={t("nt.title")}>
         {t("nt.helper")}
       </PageHelper>

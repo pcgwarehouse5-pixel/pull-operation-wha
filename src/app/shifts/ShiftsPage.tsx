@@ -616,7 +616,7 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
   const whName = visible.find((w) => w.id === wh)?.name ?? "";
 
   return (
-    <AppShell title={title} minRole="supervisor" wide>
+    <AppShell title={title} minRole="supervisor" wide="full">
       <PageHelper pose="point" title={title}>
         {lead
           ? canEdit

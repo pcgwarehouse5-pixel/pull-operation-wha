@@ -230,7 +230,7 @@ export default function EmployeesPage() {
           {shown.length === 0 ? (
             <Empty>ไม่พบพนักงานตามเงื่อนไข</Empty>
           ) : (
-            <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2 2xl:grid-cols-3">
               {shown.slice(0, limit).flatMap((r, i) => [
                 ...(i === firstResigned && firstResigned > 0
                   ? [

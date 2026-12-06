@@ -133,7 +133,7 @@ export default function UsersPage() {
       ) : (
         <>
           <p className="mb-2 px-1 text-[14px] text-muted">แสดง {shown.length.toLocaleString("th-TH")} จาก {rows.length.toLocaleString("th-TH")} คน</p>
-          <ul className="space-y-2">
+          <ul className="grid gap-2 xl:grid-cols-2">
             {shown.map((r) => (
               <li key={r.id}>
                 <Card className="!p-3.5">

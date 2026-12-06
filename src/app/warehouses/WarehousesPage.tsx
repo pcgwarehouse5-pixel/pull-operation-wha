@@ -77,7 +77,7 @@ export default function WarehousesPage() {
             {g.items.length === 0 ? (
               <Empty>ยังไม่มีคลังในหน่วยงานนี้</Empty>
             ) : (
-              <ul className="grid gap-3 sm:grid-cols-2">
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {g.items.map((w) => (
                   <li key={w.id}>
                     <Card className="h-full">

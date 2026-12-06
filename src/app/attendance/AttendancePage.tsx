@@ -210,7 +210,7 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
   const st = (s: AttendanceRow["status"]) => t(`status.${s}` as MsgKey);
 
   return (
-    <AppShell title={t("att.title")}>
+    <AppShell title={t("att.title")} narrow>
       <PageHelper pose={pose} title={t("att.title")}>
         {t("att.helper")}
       </PageHelper>

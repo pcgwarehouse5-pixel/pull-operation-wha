@@ -59,13 +59,17 @@ export function AppShell({
   title,
   children,
   wide,
+  narrow,
   back = "/",
   actions,
   minRole,
 }: {
   title: string;
   children: ReactNode;
-  wide?: boolean;
+  /** ทุกหน้ากว้างเต็มจอ (สูงสุด 1800px กันยืดเกินบนจอ ultra-wide) · "full" = ไม่จำกัดเลย (ตารางกะ) */
+  wide?: boolean | "full";
+  /** หน้าฟอร์ม/หน้าส่วนตัวที่ใช้บนมือถือเป็นหลัก: กว้างปานกลาง อ่าน/กรอกง่าย */
+  narrow?: boolean;
   back?: string | null;
   actions?: ReactNode;
   minRole?: AppRole; // บทบาทขั้นต่ำที่เปิดหน้านี้ได้ (ข้อมูลยังถูกกันซ้ำด้วยกฎในฐานข้อมูล)
@@ -80,7 +84,7 @@ export function AppShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickPerson, setPickPerson] = useState(false);
   const home = pathname === "/";
-  const width = wide ? "max-w-6xl" : "max-w-3xl";
+  const width = wide === "full" ? "max-w-none" : narrow ? "max-w-5xl" : "max-w-[1800px]";
   const name = profile.nickname ? `${profile.first_name_th} (${profile.nickname})` : fullName(profile);
   const role = t(`role.${profile.role}` as MsgKey);
   const label = (i: NavItem) => t(`nav.${i.key}` as MsgKey);

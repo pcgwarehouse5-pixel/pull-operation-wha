@@ -128,7 +128,7 @@ export default function AuditPage() {
       ) : rows.length === 0 ? (
         <Empty>ยังไม่มีประวัติ</Empty>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-2 xl:grid-cols-2">
           {rows.map((l) => {
             const a = ACTION[l.action] ?? { label: l.action, tone: "slate" as const };
             const c = changes(l);

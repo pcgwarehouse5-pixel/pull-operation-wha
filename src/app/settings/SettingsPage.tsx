@@ -123,7 +123,7 @@ export default function SettingsPage() {
       ) : rows.length === 0 ? (
         <Empty>ยังไม่มีรายการในหมวดนี้</Empty>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-2 xl:grid-cols-2">
           {rows.map((o) => (
             <li key={o.id}>
               <Card className="!p-3.5">

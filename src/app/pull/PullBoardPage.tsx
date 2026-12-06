@@ -80,7 +80,7 @@ export default function PullBoardPage() {
             <div className="mb-4"><Alert tone="warning">คลังนี้ยังไม่ได้เปิดทักษะที่ดึงได้ (แอดมินตั้งที่ ตั้งค่า Pull)</Alert></div>
           )}
 
-          <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
             {s.rows.map((r) => {
               const st = skillStyle(r.skill);
               const short = r.need !== null && r.booked < r.need;

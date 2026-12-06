@@ -99,7 +99,7 @@ export default function ExecutivePage() {
             <h2 className="flex items-center gap-2 text-xl font-bold text-brand">
               <Icon name="warehouse" size={26} /> ภาพรวมรายคลัง <span className="text-[15px] font-normal text-muted">(ความต้องการเทียบกับกำลังคนใน Pool ทั้งหมด)</span>
             </h2>
-            <ul className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
               {todayRows.map((r) => {
                 const short = r.short;
                 return (
