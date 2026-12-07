@@ -109,7 +109,7 @@ export async function loadMapHistory(wh: string): Promise<HistoryRow[]> {
 export async function loadBookings(wh: string, date: string, shift: PullShift): Promise<Booking[]> {
   const { data, error } = await sb()
     .from("pull_bookings")
-    .select("id, work_date, shift, user_id, from_warehouse_id, to_warehouse_id, skill_name, status, break_time, booked_at, map_x, map_y, duty")
+    .select("id, work_date, shift, user_id, from_warehouse_id, to_warehouse_id, skill_name, status, break_time, booked_at, map_x, map_y, map_at, duty")
     .eq("to_warehouse_id", wh)
     .eq("work_date", date)
     .eq("shift", shift)

@@ -38,6 +38,8 @@ const NAME_FG = "#ffb21a";
 const NAME_OUTLINE = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]].map(([x, y]) => `${x}px ${y}px 0 #1b2a5c`).join(", ") + ", 0 3px 4px rgba(0,0,0,.35)";
 const GROUP_ICON: Record<string, IconName> = { RT: "forklift", Checker: "clipboard", OP: "trolley", Picker: "cart", CT: "box", โหลดสินค้า: "truck", อื่นๆ: "users" };
 const hm = (t: string | null) => (t ? t.slice(0, 5) : null);
+/** เวลาที่บันทึกผัง แบบไทย เขตเวลา Asia/Bangkok เช่น "7 ธ.ค. 15:57 น." */
+const timeTh = (iso: string) => new Date(iso).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " น.";
 
 type Placed = { booking: Booking; person: PoolPerson | undefined };
 
@@ -205,18 +207,19 @@ export default function LayoutPage() {
     }
   }
 
-  /* บันทึกตำแหน่งบนแผนที่ · คนตำแหน่งเดียวกันที่ยังวางอัตโนมัติอยู่ ถูกบันทึกตามที่เห็นไปด้วย (จะได้ไม่ขยับตามคนที่ถูกลาก) */
+  /* บันทึกตำแหน่งบนแผนที่ · ลากคนไหน = บันทึกผังทั้งผลัดตามที่เห็นไปด้วย (คนที่ยังวางอัตโนมัติอยู่ถูกตรึงไว้)
+     → ทุกคนที่เปิดดูผลัดนี้เห็นตำแหน่งเดียวกับหัวหน้า ไม่ใช่ตำแหน่งที่เครื่องแต่ละเครื่องคำนวณเอง (ผู้ใช้แจ้ง 7 ธ.ค. 2569) */
   async function savePositions(moves: { id: string; x: number | null; y: number | null }[], note: string) {
     if (!data || !canEdit) return;
     const ids = new Set(moves.map((m) => m.id));
-    const skillsMoved = new Set(data.bookings.filter((b) => ids.has(b.id)).map((b) => b.skill_name));
     const r1 = (v: number) => Math.round(v * 10) / 10;
     const extra = moves.some((m) => m.x !== null)
-      ? data.bookings.filter((b) => !ids.has(b.id) && skillsMoved.has(b.skill_name) && b.map_x == null && mapPos[b.id]).map((b) => ({ id: b.id, x: r1(mapPos[b.id].x), y: r1(mapPos[b.id].y) }))
+      ? data.bookings.filter((b) => !ids.has(b.id) && b.map_x == null && mapPos[b.id]).map((b) => ({ id: b.id, x: r1(mapPos[b.id].x), y: r1(mapPos[b.id].y) }))
       : [];
     const items = [...moves, ...extra];
     const at2 = new Map(items.map((i) => [i.id, i]));
-    setData((d) => (d ? { ...d, bookings: d.bookings.map((b) => (at2.has(b.id) ? { ...b, map_x: at2.get(b.id)!.x, map_y: at2.get(b.id)!.y } : b)) } : d));
+    const now = new Date().toISOString();
+    setData((d) => (d ? { ...d, bookings: d.bookings.map((b) => (at2.has(b.id) ? { ...b, map_x: at2.get(b.id)!.x, map_y: at2.get(b.id)!.y, map_at: at2.get(b.id)!.x === null ? null : now } : b)) } : d));
     try {
       if (demo) demo.previewSetPullPositions(items);
       else {
@@ -234,8 +237,16 @@ export default function LayoutPage() {
     const who = b ? byId.get(b.user_id) : undefined;
     void savePositions(moves, moves.length > 1 ? `ย้ายกลุ่ม ${b?.skill_name ?? ""} (${moves.length} คน) แล้ว` : `ย้าย ${who?.nickname || who?.name || "พนักงาน"} แล้ว`);
   };
+  /* ปุ่ม "บันทึกผัง": ตรึงตำแหน่งที่เห็นอยู่ของทุกคนในผลัดนี้ (รวมคนที่ซ่อนด้วยตัวกรอง) */
+  const unsaved = data.bookings.filter((b) => b.map_x == null && mapPos[b.id]);
+  const lastSave = data.bookings.reduce<string | null>((m, b) => (b.map_at && (!m || b.map_at > m) ? b.map_at : m), null);
+  const saveLayout = () => {
+    if (!unsaved.length) return;
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    void savePositions(unsaved.map((b) => ({ id: b.id, x: r1(mapPos[b.id].x), y: r1(mapPos[b.id].y) })), `บันทึกผังแล้ว ${data.bookings.length} คน · ทุกคนที่เปิดดูผลัดนี้จะเห็นตำแหน่งเดียวกัน`);
+  };
   const resetMap = () => {
-    if (!mapPeople.length || !window.confirm(`จัดเรียง ${mapPeople.length} คนที่แสดงบนแผนที่ใหม่อัตโนมัติ (ตำแหน่งที่ลากไว้ของรอบนี้จะถูกล้าง)?`)) return;
+    if (!mapPeople.length || !window.confirm(`จัดเรียง ${mapPeople.length} คนที่แสดงบนแผนที่ใหม่อัตโนมัติ (ตำแหน่งที่ลากไว้ของรอบนี้จะถูกล้าง · จัดเสร็จแล้วกด \"บันทึกผัง\" อีกครั้ง)?`)) return;
     void savePositions(mapPeople.map((p) => ({ id: p.id, x: null, y: null })), `จัดเรียงใหม่อัตโนมัติ ${mapPeople.length} คนแล้ว`);
   };
   const srcCodes = [...new Set(placed.map((p) => p.person?.warehouse_code).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, "th", { numeric: true }));
@@ -265,6 +276,22 @@ export default function LayoutPage() {
             <p className="text-[14px] text-muted">ยังไม่มีคนที่จองเข้าคลังนี้ในวัน/กะนี้ · จองแล้วจะขึ้นเป็นป้ายรูปการ์ตูนพร้อมชื่อบนแผนที่ สีตามตำแหน่งงาน</p>
           ) : (
             <div className="space-y-2">
+              {unsaved.length === 0 ? (
+                <p className="flex min-h-11 flex-wrap items-center gap-x-2 rounded-xl bg-[#e9f8ef] px-3 py-1.5 text-[14px] font-semibold text-[#166534] ring-1 ring-[#bfe8cf]">
+                  <Icon name="check" size={18} /> บันทึกผังแล้ว{lastSave ? ` (ล่าสุด ${timeTh(lastSave)})` : ""}
+                  <span className="font-normal">· ทุกคนที่เปิดดูผลัดนี้เห็นตำแหน่งเดียวกัน</span>
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#fff6e0] px-3 py-2 ring-1 ring-[#f3d9a0]">
+                  <p className="min-w-0 flex-1 text-[14px] text-ink">
+                    <b>ยังไม่ได้บันทึกผัง {unsaved.length} คน</b>
+                    {canEdit
+                      ? " · จัดเสร็จแล้วกด \"บันทึกผัง\" เพื่อให้หัวหน้าและพนักงานคนอื่นเห็นตำแหน่งตรงกับที่คุณจัด"
+                      : " · ตำแหน่งของคนกลุ่มนี้เป็นตำแหน่งชั่วคราวที่ระบบวางให้"}
+                  </p>
+                  {canEdit && <Button size="sm" onClick={saveLayout}>บันทึกผัง</Button>}
+                </div>
+              )}
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 <span className="shrink-0 text-[14px] font-semibold text-ink">พนักงานจากคลัง</span>
                 {["ทั้งหมด", ...srcCodes].map((c) => (
