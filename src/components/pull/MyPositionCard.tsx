@@ -29,7 +29,7 @@ export function BreakPill({ time, shift, size = "lg" }: { time: string | null; s
     <span className={`inline-flex flex-col rounded-2xl bg-[#facc15] font-bold text-[#16204a] ${big ? "px-4 py-2.5" : "px-2.5 py-1"}`}>
       <span className={`inline-flex items-center gap-2 ${big ? "text-[24px]" : "text-[14px]"}`}>
         <Icon name="clock" size={big ? 24 : 16} />
-        <span className="num">{pair.second ? t("mp.breakTwo", { a: pair.first, b: pair.second }) : t("mp.breakAt", { t: pair.first })}</span>
+        <span className="num">{pair.before ? t("mp.breakTwo", { a: pair.before, b: pair.first }) : pair.second ? t("mp.breakTwo", { a: pair.first, b: pair.second }) : t("mp.breakAt", { t: pair.first })}</span>
       </span>
       {big && pair.second && pair.note && <span className="pl-8 text-[14px] font-semibold opacity-80">{t("mp.breakSecondNote", { n: pair.note })}</span>}
     </span>

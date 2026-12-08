@@ -143,6 +143,7 @@ export default function SettingsPage() {
                     {cat === "pull_break_time" && (
                       <p className="text-[14px] text-muted">
                         {o.extra.shift === "night" ? "ผลัดดึก" : o.extra.shift === "morning" ? "ผลัดเช้า" : "ทุกผลัด"}
+                        {o.extra.before ? ` · พักรวม ${String(o.extra.before)}${o.extra.before_end ? `–${String(o.extra.before_end)}` : ""}` : ""}
                         {o.extra.second ? ` · รอบ 2 พัก ${String(o.extra.second)}` : " · ไม่มีรอบ 2"}
                         {o.extra.second_note ? ` (${String(o.extra.second_note)})` : ""}
                       </p>
@@ -170,7 +171,7 @@ function OptionForm({ category, categoryLabel, isShift, initial, preview, onClos
   const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
   // เวลาพัก (Pull): ผลัด + เวลาพักรอบ 2 ที่คู่กับรอบแรก
   const isBreak = category === "pull_break_time";
-  const brk = { shift: String(f.extra.shift ?? ""), second: String(f.extra.second ?? ""), note: String(f.extra.second_note ?? "") };
+  const brk = { shift: String(f.extra.shift ?? ""), second: String(f.extra.second ?? ""), note: String(f.extra.second_note ?? ""), before: String(f.extra.before ?? ""), beforeEnd: String(f.extra.before_end ?? "") };
   const setExtra = (k: string, v: string) => setF((x) => ({ ...x, extra: { ...x.extra, [k]: v || undefined } }));
   // รหัสกะเฉพาะหน่วยงาน (extra.units)
   const { allUnits } = useApp();
@@ -184,6 +185,8 @@ function OptionForm({ category, categoryLabel, isShift, initial, preview, onClos
     if (isShift && (f.start_time || f.end_time) && (!TIME.test(f.start_time) || !TIME.test(f.end_time))) return setErr("เวลาต้องเป็นแบบ 08:00");
     if (isBreak && !TIME.test(f.value.trim())) return setErr("รหัสต้องเป็นเวลาพักรอบแรกแบบ 11:00");
     if (isBreak && brk.second && !TIME.test(brk.second)) return setErr("เวลาพักรอบ 2 ต้องเป็นแบบ 16:30");
+    if (isBreak && ((brk.before && !TIME.test(brk.before)) || (brk.beforeEnd && !TIME.test(brk.beforeEnd)))) return setErr("เวลาพักรวมต้องเป็นแบบ 00:00");
+    if (isBreak && brk.beforeEnd && !brk.before) return setErr("ใส่เวลาเริ่มพักรวมก่อน");
     const extra = isShift
       ? { ...f.extra, bg: f.bg, text: "#fff", ...(f.start_time ? { start_time: f.start_time, end_time: f.end_time } : { start_time: undefined, end_time: undefined }) }
       : f.extra;
@@ -266,7 +269,15 @@ function OptionForm({ category, categoryLabel, isShift, initial, preview, onClos
                 <input className={inputCls} value={brk.note} maxLength={40} onChange={(e) => setExtra("second_note", e.target.value)} />
               </Field>
             </div>
-            <p className="text-[13px] text-muted">หัวหน้าเลือกเวลาพักรอบแรกครั้งเดียว ระบบแสดงและแจ้งพนักงานทั้ง 2 เวลา</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="พักรวม เริ่ม" hint="ทุกคนพักพร้อมกัน ก่อนรอบหลัก · ว่าง = ไม่มี">
+                <input type="time" className={inputCls} value={brk.before} onChange={(e) => setExtra("before", e.target.value)} />
+              </Field>
+              <Field label="พักรวม ถึง" hint="เช่น 00:30">
+                <input type="time" className={inputCls} value={brk.beforeEnd} onChange={(e) => setExtra("before_end", e.target.value)} />
+              </Field>
+            </div>
+            <p className="text-[13px] text-muted">หัวหน้าเลือกเวลาพักรอบหลักครั้งเดียว ระบบแสดงและแจ้งพนักงานพร้อมพักรวมและรอบ 2 (ถ้ามี)</p>
           </div>
         )}
         <Field label="ลำดับการแสดง">

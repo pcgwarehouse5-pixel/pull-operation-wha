@@ -47,3 +47,18 @@ test("ข้อความสั้นบนป้าย", () => {
   assert.equal(breakShort({ first: "11:00", second: "16:30", note: "" }), "พัก 11:00 · 16:30");
   assert.equal(breakShort({ first: "11:00", second: null, note: "" }), "พัก 11:00");
 });
+
+test("ผลัดดึกแบบใหม่: พักรวม 00:00–00:30 ทุกคน + รอบหลัก 02:00/03:00/04:00 (ผู้ใช้กำหนด 8 ธ.ค. 2569)", () => {
+  const night = [
+    opt("02:00", 21, { shift: "night", before: "00:00", before_end: "00:30" }),
+    opt("03:00", 22, { shift: "night", before: "00:00", before_end: "00:30" }),
+    opt("04:00", 23, { shift: "night", before: "00:00", before_end: "00:30" }),
+    opt("23:30", 11, { shift: "night", second: "02:00" }, false),
+  ];
+  assert.deepEqual(breakSlots(night, "night").map((s) => s.first), ["02:00", "03:00", "04:00"], "ตัวเลือกเดิมที่ปิดแล้วไม่ให้เลือก");
+  assert.deepEqual(breakPair(night, "night", "03:00:00"), { first: "03:00", second: null, note: "", before: "00:00–00:30" });
+  assert.equal(breakShort(breakPair(night, "night", "02:00")), "พัก 00:00–00:30 · 02:00");
+  assert.equal(breakPair(night, "night", "23:30").second, "02:00", "ประวัติวันก่อนที่ตั้ง 23:30 ยังแสดงคู่เดิมได้");
+  assert.equal(breakSlots([opt("02:00", 1, { shift: "night", before: "00:00" })], "night")[0].before, "00:00", "ไม่ใส่เวลาสิ้นสุด = แสดงเวลาเริ่มอย่างเดียว");
+  assert.equal(breakSlots([opt("02:00", 1, { shift: "night", before: "24:00" })], "night")[0].before, undefined, "เวลารูปแบบผิดไม่แสดง");
+});

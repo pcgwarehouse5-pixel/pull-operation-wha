@@ -387,7 +387,7 @@ export default function LayoutPage() {
               </span>
               <h2 className="text-3xl font-bold text-brand">{group}</h2>
               <div className="ml-auto flex flex-wrap items-center gap-2">
-                <span className="text-[14px] font-semibold text-muted">เวลาพัก 2 รอบ</span>
+                <span className="text-[14px] font-semibold text-muted">เวลาพัก</span>
                 {breaks.map((b) => (
                   <span key={b.first} className="num flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[14px] font-semibold ring-1 ring-line" title={b.note ? `รอบ 2 ${b.note}` : undefined}>
                     <span className="h-3.5 w-3.5 rounded-full" style={{ background: breakColor(b.first)! }} /> {breakShort(b)}
@@ -458,7 +458,7 @@ export default function LayoutPage() {
                           aria-pressed={assign ? picked : undefined}
                           className={`relative flex w-full flex-col items-center rounded-2xl px-1.5 pt-3 pb-2.5 text-center transition active:scale-[0.98] enabled:hover:ring-2 enabled:hover:ring-brand/40 disabled:cursor-default ${picked ? "ring-4 ring-[#e11d48]" : "ring-1 ring-[#eadfc4]"}`}
                           style={{ background: CARD_BG }}
-                          aria-label={`${p.person?.name ?? "พนักงาน"} เวลาพัก ${pair ? `${pair.first}${pair.second ? ` และ ${pair.second}` : ""}` : "ยังไม่ตั้ง"}${p.booking.duty ? ` งานพิเศษ ${p.booking.duty}` : ""}`}
+                          aria-label={`${p.person?.name ?? "พนักงาน"} เวลาพัก ${pair ? breakShort(pair).replace("พัก ", "") : "ยังไม่ตั้ง"}${p.booking.duty ? ` งานพิเศษ ${p.booking.duty}` : ""}`}
                         >
                           {assign && (
                             <span className={`absolute top-2 right-2 z-20 flex h-8 w-8 items-center justify-center rounded-full text-[18px] font-bold ${picked ? "bg-[#e11d48] text-white" : "bg-white text-muted ring-2 ring-line"}`} aria-hidden="true">
@@ -472,6 +472,7 @@ export default function LayoutPage() {
                           <span className="num mt-0.5 flex min-w-[78%] flex-col rounded-md px-2 py-1 leading-tight font-bold ring-2 ring-[#24345c] shadow-[3px_3px_0_#24345c]" style={{ background: col ?? "#e3e9f2", color: col ? "#16204a" : "#5a6482" }}>
                             {pair ? (
                               <>
+                                {pair.before && <span className="text-[13px] font-semibold whitespace-nowrap">พักรวม {pair.before}</span>}
                                 <span className="text-[18px] whitespace-nowrap">พัก {pair.first}</span>
                                 {pair.second && <span className="text-[13px] font-semibold whitespace-nowrap">และ {pair.second}</span>}
                                 {pair.note && <span className="text-[11px] font-semibold opacity-80">รอบ 2 {pair.note}</span>}
@@ -514,7 +515,7 @@ export default function LayoutPage() {
       {editing && (
         <Modal title={`เวลาพัก · ${editing.person?.name ?? "พนักงาน"}`} onClose={() => setEditing(null)}>
           <p className="text-muted">{editing.booking.skill_name} · {sel.shiftLabel(sel.shift).split(" ")[0]}</p>
-          <p className="mt-1 text-[14px] text-muted">เลือกเวลาพักรอบแรก ระบบใส่เวลาพักรอบ 2 ให้อัตโนมัติ และแจ้งพนักงานทั้ง 2 เวลา</p>
+          <p className="mt-1 text-[14px] text-muted">เลือกเวลาพักรอบหลัก ระบบใส่พักรวม/รอบ 2 ที่คู่กันให้อัตโนมัติ และแจ้งพนักงานทุกเวลา</p>
           <div className="mt-3 grid gap-2">
             {breaks.map((b) => {
               const on = hm(editing.booking.break_time) === b.first;
@@ -529,6 +530,7 @@ export default function LayoutPage() {
                   <span className="h-4 w-4 shrink-0 rounded-full" style={{ background: breakColor(b.first)! }} />
                   <span className="min-w-0 flex-1 leading-tight">
                     <span className="block text-[18px] font-bold text-ink">พัก {b.first}</span>
+                    {b.before && <span className="block text-[14px] font-semibold text-muted">พักรวมทุกคน {b.before}</span>}
                     {b.second && (
                       <span className="block text-[14px] font-semibold text-muted">
                         และ {b.second}
