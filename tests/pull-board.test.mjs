@@ -12,7 +12,7 @@ test("สรุปต่อทักษะ: ต้องการ/จองแ�
   const s = summarize([R("RT", 5), R("Checker", 1)], pool, [B("c", "RT"), B("x", "RT", "cancelled")]);
   assert.deepEqual(s.rows[0], { skill: "RT", total: 4, need: 5, booked: 1, waiting: 4, left: 2, rate: 20 });
   assert.deepEqual(s.rows[1], { skill: "Checker", total: 2, need: 1, booked: 0, waiting: 1, left: 2, rate: 0 });
-  assert.equal(s.total, 5, "คนที่มีหลายทักษะนับครั้งเดียว (ไม่นับคนไม่พร้อม)");
+  assert.equal(s.total, 4, "จองแล้ว 1 + เหลือ 3 · คนหลายทักษะนับครั้งเดียว · ไม่นับคนไม่พร้อมและคนที่คลังอื่นจองไป");
   assert.equal(s.need, 6);
   assert.equal(s.booked, 1, "ไม่นับรายการที่ยกเลิกแล้ว");
   assert.equal(s.waiting, 5);
@@ -39,14 +39,14 @@ test("เวลาเข้างาน", () => {
   assert.equal(hhmm(null), "—");
 });
 
-test("นับเฉพาะคนและการจองของตำแหน่งบนบอร์ด · กำลังคนทั้งหมด = จองแล้ว + คลังอื่นจอง + เหลือ", () => {
+test("นับเฉพาะคนและการจองของตำแหน่งบนบอร์ด · กำลังคนทั้งหมด = จองแล้ว + เหลือ", () => {
   // g มีแต่ทักษะที่ไม่อยู่บนบอร์ด (เช่น แอดมิน) → ไม่นับ · การจองทักษะนอกบอร์ดไม่นับ
   const pool = [P("a", "ready", ["RT"]), P("c", "booked_here", ["RT"]), P("d", "busy", ["Checker"]), P("g", "ready", ["แอดมิน"]), P("h", "booked_here", ["แอดมิน"])];
   const s = summarize([R("RT", 2), R("Checker", 1)], pool, [B("c", "RT"), B("h", "แอดมิน")]);
   assert.equal(s.booked, 1);
   assert.equal(s.elsewhere, 1);
   assert.equal(s.left, 1);
-  assert.equal(s.total, s.booked + s.elsewhere + s.left);
+  assert.equal(s.total, s.booked + s.left, "กำลังคนทั้งหมด = จองแล้ว + คนคงเหลือ (ไม่นับคนที่คลังอื่นจองไป)");
   assert.deepEqual(onBoard(pool, ["RT", "Checker"]).map((p) => p.user_id), ["a", "c", "d"]);
 });
 

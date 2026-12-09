@@ -374,7 +374,8 @@ const working = (p: PoolPerson) => p.status === "ready" || p.status === "booked_
 /**
  * สรุปต่อทักษะ + ภาพรวม (คนที่มีหลายทักษะนับครั้งเดียวในภาพรวม)
  * นับเฉพาะคนและการจองของตำแหน่งที่อยู่บนบอร์ด (ทักษะที่ผูกงาน) · คนที่ไม่มีทักษะบนบอร์ดเลยไม่นับ
- * total = booked + elsewhere + left เสมอ (elsewhere = คลังอื่นจองไปในกะเดียวกัน)
+ * total = booked + left เสมอ = กำลังคนของคลังที่เลือก (จองเข้าคลังนี้แล้ว + ยังว่างพร้อมดึง)
+ * elsewhere = คนที่คลังอื่นจองไปแล้วในกะเดียวกัน (ไม่นับใน total แสดงเป็นหมายเหตุ)
  */
 export function summarize(reqs: SkillReq[], pool: PoolPerson[], bookings: Booking[]) {
   const skills = new Set(reqs.map((q) => q.skill_name));
@@ -399,7 +400,7 @@ export function summarize(reqs: SkillReq[], pool: PoolPerson[], bookings: Bookin
   const elsewhere = pool.filter((p) => p.status === "busy" && has(p)).length;
   return {
     rows,
-    total: booked + elsewhere + left,
+    total: booked + left,
     need,
     booked,
     elsewhere,

@@ -106,7 +106,7 @@ export default function PullBoardPage() {
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Kpi icon="users" color="#2563eb" label="กำลังคนทั้งหมด" value={s.total}
-              hint={multi ? `คนที่มีทักษะตามตำแหน่งบนบอร์ด · จองแล้ว ${s.booked} + เหลือ ${s.left}` : `คนที่มีทักษะตามตำแหน่งบนบอร์ด · จองเข้าคลังนี้ ${s.booked} + คลังอื่นจอง ${s.elsewhere} + เหลือ ${s.left}`} />
+              hint={`จองแล้ว ${s.booked} + คนคงเหลือ ${s.left}${!multi && s.elsewhere > 0 ? ` · ไม่นับ ${s.elsewhere} คนที่คลังอื่นจองไปแล้ว` : ""}`} />
             <Kpi icon="leave" color="#0ea5e9" label="ต้องการทั้งหมด" value={s.need} hint={s.need === null ? "ยังคำนวณไม่ครบ" : undefined} />
             <Kpi icon="check" color="#1e8e5a" label="จองแล้วทั้งหมด" value={s.booked} />
             <Kpi icon="clock" color="#e5484d" label="รอจองทั้งหมด" value={s.waiting} tint="#fdecec" />

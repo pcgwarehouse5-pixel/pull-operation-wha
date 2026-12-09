@@ -322,6 +322,7 @@ export default function LayoutPage() {
           maps={otherKey ? [mapKey, otherKey] : [mapKey]} people={mapPeople} editable={canEdit} onMove={onMapMove}
           onTap={(id) => { const p = placedAll.find((x) => x.booking.id === id); if (p && canEdit) setEditing(p); }}
           focus={filtered} focusKey={`${mapSrc}|${mapOn.join(",")}`} shot={shot}
+          readOnly={canEdit ? undefined : { text: `${shortDay(sel.date)} ผ่านไปแล้ว ดูได้อย่างเดียว (จัดตำแหน่งได้เฉพาะวันนี้และล่วงหน้า)`, action: { label: "ไปวันนี้เพื่อจัดตำแหน่ง", onClick: () => sel.setDate(today) } }}
           save={canEdit ? { unsaved: unsaved.length, last: lastSave ? timeTh(lastSave) : null, onSave: saveLayout } : undefined}
         >
           {mapWhs.length > 1 && (

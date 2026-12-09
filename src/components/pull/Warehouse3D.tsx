@@ -39,10 +39,12 @@ type Props = {
   save?: { unsaved: number; last: string | null; onSave: () => void };
   /** ตัวกรองหรือปุ่มเพิ่มเติม แสดงเหนือแผนที่ */
   children?: ReactNode;
+  /** จัดตำแหน่งไม่ได้: เหตุผล + ปุ่มพาไปรอบที่จัดได้ (แสดงแทนปุ่ม "จัดตำแหน่ง") */
+  readOnly?: { text: string; action?: { label: string; onClick: () => void } };
 };
 const ZMIN = 50, ZMAX = 400, ZSTEP = 10;
 
-export function Warehouse3D({ maps, people = [], editable = false, onMove, onTap, focus = false, focusKey = "", shot, save, children }: Props) {
+export function Warehouse3D({ maps, people = [], editable = false, onMove, onTap, focus = false, focusKey = "", shot, save, children, readOnly }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const eng = useRef<Engine | null>(null);
   const cb = useRef({ onMove, onTap });
@@ -209,6 +211,16 @@ export function Warehouse3D({ maps, people = [], editable = false, onMove, onTap
               <button type="button" aria-pressed={editOn} className={`${btn(editOn)} ${editOn ? "" : "!bg-[#fff4d6] !ring-[#f3c623]"}`} onClick={toggleEdit}>
                 {editOn ? (save && save.unsaved > 0 ? "✓ จัดเสร็จ · บันทึกผัง" : "✓ จัดเสร็จแล้ว") : "✋ จัดตำแหน่ง"}
               </button>
+            )}
+            {!editable && readOnly && people.length > 0 && (
+              <span className="flex min-h-11 flex-wrap items-center gap-2 rounded-xl bg-[#f1f3f7] px-3 py-1 text-[14px] font-semibold text-ink ring-1 ring-line">
+                🔒 {readOnly.text}
+                {readOnly.action && (
+                  <button type="button" onClick={readOnly.action.onClick} className="min-h-9 rounded-lg bg-brand px-3 text-[14px] font-bold text-white hover:opacity-90">
+                    {readOnly.action.label}
+                  </button>
+                )}
+              </span>
             )}
             {shot && people.length > 0 && state === "ready" && (
               <button type="button" className={`${btn(false)} !bg-[#e8f6ee] !ring-[#1e8e5a]`} onClick={saveImage} disabled={saving}>
