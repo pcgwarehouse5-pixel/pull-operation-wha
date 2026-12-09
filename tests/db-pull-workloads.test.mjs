@@ -92,7 +92,7 @@ test("บันทึกยอดงาน: สิทธิ์ วันที�
   assert.ok((await rows(db, `select 1 from public.audit_logs where table_name = 'pull_workloads'`)).length >= 4);
 });
 
-test("ยอดงาน: อ่านได้เฉพาะหัวหน้างานของคลังนั้น แก้ตรงๆ ไม่ได้ ดูผลคำนวณคลังอื่นไม่ได้", async () => {
+test("ยอดงาน: อ่านได้เฉพาะหัวหน้างานของคลังนั้น แก้ตรงๆ ไม่ได้ · ผลคำนวณคนของคลังในหน่วยงานเดียวกันดูได้ (0047)", async () => {
   const db = await setup();
   const typeId = await configure(db, PULL_CASES[0]);
   await as(db, U.sup5, () => db.query(`select public.save_pull_workloads($1, public.pull_today(), 'morning', $2)`, [WH5, items(typeId, { งานรับ: 400 })]));
@@ -102,7 +102,8 @@ test("ยอดงาน: อ่านได้เฉพาะหัวหน้
   assert.equal(await seen(U.admin32), 0);
   assert.equal(await seen(U.emp5), 0);
   await assert.rejects(as(db, U.sup5, () => db.query(`update public.pull_workloads set volume = 1`)), /permission denied/);
-  await assert.rejects(as(db, U.admin32, () => db.query(`select * from public.pull_requirements($1, public.pull_today(), 'morning')`, [WH5])), /ไม่มีสิทธิ์/);
+  // ใช้คนร่วมกัน: แอดมินคลัง 32 เห็นว่าคลัง 5 ต้องการกี่คน (แต่ยอดงานดิบยังไม่เห็น ตามบรรทัดบน)
+  assert.equal((await as(db, U.admin32, () => rows(db, `select * from public.pull_requirements($1, public.pull_today(), 'morning')`, [WH5]))).length, 3);
   await assert.rejects(as(db, U.emp5, () => db.query(`select * from public.pull_requirement_rows($1, public.pull_today(), 'morning')`, [WH5])), /ไม่มีสิทธิ์/);
   assert.equal((await as(db, U.exec, () => rows(db, `select * from public.pull_requirements($1, public.pull_today(), 'morning')`, [WH5]))).length, 3);
 });

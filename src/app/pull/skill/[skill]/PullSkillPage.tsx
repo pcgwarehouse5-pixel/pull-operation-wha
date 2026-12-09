@@ -1,7 +1,8 @@
 "use client";
 
 // หน้าดึงกำลังคนทีละตำแหน่ง (ไฟล์ "Pull-Operation Operation & Dashboard" หน้า 2)
-// เลือกพนักงานที่ "พร้อม" เข้าตำแหน่ง ดูต้องการ / จองแล้ว / ขาด แล้วกดบันทึกการจอง
+// เลือกพนักงานที่ "ว่าง" เข้าตำแหน่ง ดูต้องการ / รับงานแล้ว / ขาด แล้วกดบันทึกการจอง
+// หัวหน้าเปิดดูการจองของอีกคลังในหน่วยงานเดียวกันได้ (ดูอย่างเดียว) และเห็นแนวทางว่าควรดึงคนจากคลังไหน
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
@@ -12,15 +13,16 @@ import { BoardBar, ProgressBar, SkillIcon } from "@/components/pull/PullUI";
 import { SaveBar } from "@/components/pull/SaveBar";
 import { ECOM_REMARK, EcomRemark } from "@/components/pull/EcomRemark";
 import { usePullSelection } from "@/components/pull/usePullSelection";
-import { usePullBoard } from "@/components/pull/usePullBoard";
+import { usePullBoardAll } from "@/components/pull/usePullBoard";
+import { usePullWarehouses } from "@/components/pull/usePullWarehouses";
 import { errText, sb } from "@/lib/supabase";
 import { useOptions } from "@/lib/useOptions";
 import { todayIso } from "@/lib/shifts";
 import { shortDay } from "@/lib/format";
-import { isGlobal } from "@/lib/types";
 import { addDays } from "@/lib/pull-data";
 import { STATUS_LABEL, hhmm, staffShortage, type Booking, type PoolPerson, type PoolStatus } from "@/lib/pull";
 import { JOB, jobPositions, positionOptions, visiblePool } from "@/lib/pull-filter";
+import { adviceText, poolFor, pullAdvice } from "@/lib/pull-group";
 
 type Conflict = { user_id: string; name?: string; reason: string };
 const ORDER: Record<PoolStatus, number> = { ready: 0, booked_here: 1, busy: 2, unavailable: 3 };
@@ -35,14 +37,20 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 const avColor = (id: string) => AV[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % AV.length];
 
 export default function PullSkillPage({ skill }: { skill: string }) {
-  const { profile, warehouses, myWarehouseIds, demo } = useApp();
+  const { profile, demo } = useApp();
   const today = todayIso();
-  const whs = useMemo(() => {
-    const act = warehouses.filter((w) => w.is_active).sort((a, b) => a.code.localeCompare(b.code, "th", { numeric: true }));
-    return isGlobal(profile.role) ? act : act.filter((w) => myWarehouseIds.includes(w.id));
-  }, [warehouses, myWarehouseIds, profile.role]);
+  const { whs, canBook, peersOf } = usePullWarehouses();
   const sel = usePullSelection(whs, profile.warehouse_id);
-  const { data, err, reload, at } = usePullBoard(sel.wh, sel.date, sel.shift);
+  // โหลดทุกคลังในหน่วยงานเดียวกัน (คลังที่เลือกอยู่ลำดับแรก) เพื่อคำนวณแนวทางดึงคนข้ามคลัง
+  const group = useMemo(() => peersOf(sel.wh), [peersOf, sel.wh]);
+  const ids = useMemo(() => (sel.wh ? [sel.wh, ...group.map((w) => w.id).filter((id) => id !== sel.wh)] : []), [sel.wh, group]);
+  const all = usePullBoardAll(ids, sel.date, sel.shift);
+  const { err, reload, at } = all;
+  const data = useMemo(() => {
+    const b = all.data?.boards.find((x) => x.wh === sel.wh);
+    if (!all.data || !b) return null;
+    return { reqs: b.reqs, bookings: b.bookings, pool: poolFor(all.data.pool, sel.wh), ecom: all.data.ecom };
+  }, [all.data, sel.wh]);
   const opts = useOptions(["pull_cancel_reason"]);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -68,7 +76,8 @@ export default function PullSkillPage({ skill }: { skill: string }) {
     return () => { live = false; };
   }, [demo, skill]);
 
-  const canEdit = sel.date >= today;
+  const mineWh = canBook(sel.wh);
+  const canEdit = sel.date >= today && mineWh;
   const changeSel = (fn: () => void) => {
     fn();
     setPending([]);
@@ -77,7 +86,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
   const bar = (
     <BoardBar
       title="ดึงกำลังคนทีละตำแหน่ง"
-      sub={`${whs.find((w) => w.id === sel.wh)?.code ?? ""} · ${shortDay(sel.date)} · ${sel.shiftLabel(sel.shift)}`}
+      sub={`${whs.find((w) => w.id === sel.wh)?.code ?? ""}${canBook(sel.wh) ? "" : " (ดูอย่างเดียว)"} · ${shortDay(sel.date)} · ${sel.shiftLabel(sel.shift)}`}
       whs={whs} wh={sel.wh} setWh={(v) => changeSel(() => sel.setWh(v))} date={sel.date} setDate={(v) => changeSel(() => sel.setDate(v))}
       shift={sel.shift} setShift={(v) => changeSel(() => sel.setShift(v))} max={addDays(today, 60)} onRefresh={reload} at={at} meetings={sel.meetings}
     />
@@ -101,6 +110,9 @@ export default function PullSkillPage({ skill }: { skill: string }) {
   const list = vis.shown.sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.start_min ?? 9999) - (b.start_min ?? 9999) || a.employee_code.localeCompare(b.employee_code));
   const totalWithSkill = data.pool.filter((p) => p.status !== "unavailable" && p.skills.includes(skill)).length;
   const lack = req && need ? staffShortage([req], data.pool).rows[0] : undefined;
+  const whCode = whs.find((w) => w.id === sel.wh)?.code ?? "";
+  const boards = (all.data?.boards ?? []).map((b) => ({ ...b, code: whs.find((w) => w.id === b.wh)?.code ?? "" }));
+  const tip = boards.length > 1 ? pullAdvice(boards, all.data?.pool ?? [], sel.wh).find((a) => a.skill === skill) : undefined;
 
   const toggle = (p: PoolPerson) => {
     if (!selectable(p)) return;
@@ -124,7 +136,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
       }
       setPending([]);
       if (res.conflicts.length) setConflicts(res.conflicts.map((c) => ({ ...c, name: c.name ?? byId.get(c.user_id)?.name })));
-      if (res.booked) setMsg({ tone: "success", text: `จองแล้ว ${res.booked} คน · แจ้งพนักงานและหัวหน้าคลังต้นทางแล้ว${demo ? " (โหมดตัวอย่าง ไม่ได้บันทึกจริง)" : ""}` });
+      if (res.booked) setMsg({ tone: "success", text: `บันทึกแล้ว ${res.booked} คนรับงานแล้ว · แจ้งพนักงานและหัวหน้าคลังต้นทางแล้ว${demo ? " (โหมดตัวอย่าง ไม่ได้บันทึกจริง)" : ""}` });
     } catch (e) {
       setMsg({ tone: "error", text: errText(e) });
     } finally {
@@ -171,7 +183,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
           </span>
           <div className="flex gap-6 sm:border-l sm:border-line sm:pl-6">
             <Big label="ต้องการ" value={need} color="text-brand" />
-            <Big label="จองแล้ว" value={booked} color="text-ok" />
+            <Big label="รับงานแล้ว" value={booked} color="text-ok" />
             <Big label="ขาด" value={short} color="text-[#e5484d]" />
           </div>
           <div className="min-w-56 flex-1"><ProgressBar booked={booked} need={need} /></div>
@@ -185,11 +197,20 @@ export default function PullSkillPage({ skill }: { skill: string }) {
         {lack && lack.short > 0 && (
           <div className="mt-3">
             <Alert tone="error">
-              <b>กำลังคนไม่พอ</b> · ต้องการ {lack.need} คน แต่มีคนที่มีทักษะนี้และพร้อมในกะนี้ (รวมที่จองแล้ว) {lack.have} คน · ขาด {lack.short} คน
+              <b>กำลังคนไม่พอ</b> · ต้องการ {lack.need} คน แต่มีคนที่มีทักษะนี้และว่างในกะนี้ (รวมที่รับงานแล้ว) {lack.have} คน · ขาด {lack.short} คน
             </Alert>
           </div>
         )}
-        {!canEdit && <p className="mt-3 text-[14px] font-semibold text-muted">วันที่ผ่านไปแล้ว ดูได้อย่างเดียว</p>}
+        {!mineWh && (
+          <div className="mt-3"><Alert tone="info"><b>ดูอย่างเดียว</b> · กำลังดูการจองของ {whCode} (คลังในหน่วยงานเดียวกัน) · จองหรือยกเลิกได้เฉพาะคลังที่คุณดูแล</Alert></div>
+        )}
+        {mineWh && sel.date < today && <p className="mt-3 text-[14px] font-semibold text-muted">วันที่ผ่านไปแล้ว ดูได้อย่างเดียว</p>}
+        {tip && (
+          <div className={`mt-3 flex items-start gap-2 rounded-2xl p-3 ring-1 ${tip.short > 0 ? "bg-[#fdecec] ring-[#f5b5b7]" : tip.borrow.length ? "bg-[#fff8e1] ring-[#f2dc8f]" : "bg-[#eaf7f0] ring-[#bfe3cf]"}`}>
+            <Icon name="bulb" size={22} className="mt-0.5 shrink-0 text-warn" />
+            <p className="text-[15px] text-ink"><b>แนวทางดึงคน:</b> {adviceText(tip, whCode)} <span className="block text-[12px] text-muted">เป็นแนวทางเท่านั้น ไม่ล็อกการจอง</span></p>
+          </div>
+        )}
       </Card>
 
       {msg && <div className="mb-4"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
@@ -223,8 +244,8 @@ export default function PullSkillPage({ skill }: { skill: string }) {
             </select>
             <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PoolStatus | "")} aria-label="สถานะ">
               <option value="">ทุกสถานะ</option>
-              <option value="ready">พร้อม</option>
-              <option value="booked_here">จองแล้ว</option>
+              <option value="ready">ว่าง</option>
+              <option value="booked_here">รับงานแล้ว</option>
               <option value="busy">ติดภารกิจ</option>
             </select>
             <select className={inputCls} value={scope} onChange={(e) => setScope(e.target.value as "skill" | "all")} aria-label="ทักษะ">
@@ -259,7 +280,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
                       <EcomRemark task={data.ecom?.get(p.user_id)} />
                     </span>
                     <span className="flex max-w-[45%] shrink-0 flex-col items-end gap-1">
-                      <span className={`rounded-lg px-2.5 py-1 text-right text-[13px] leading-snug font-bold break-words ${TONE[p.status]}`}>{p.status === "booked_here" && p.booked_skill !== skill ? `จองเป็น ${p.booked_skill}` : STATUS_LABEL[p.status]}</span>
+                      <span className={`rounded-lg px-2.5 py-1 text-right text-[13px] leading-snug font-bold break-words ${TONE[p.status]}`}>{p.status === "booked_here" && p.booked_skill !== skill ? `รับงาน ${p.booked_skill} แล้ว` : STATUS_LABEL[p.status]}</span>
                       {p.status !== "ready" && p.status !== "booked_here" && <span className="max-w-32 truncate text-[12px] text-muted">{p.reason}</span>}
                       {!hasSkill && <span className="text-[12px] text-muted">ไม่มีทักษะนี้</span>}
                     </span>
@@ -277,7 +298,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
             )}
           </ul>
           <p className="mt-2 text-[13px] text-muted">
-            พร้อม = เข้ากะนี้ตามตารางกะ ไม่ได้ลา และยังไม่ถูกจอง · 1 คนจองได้ 1 คลังต่อวัน
+            ว่าง = เข้ากะนี้ตามตารางกะ ไม่ได้ลา และยังไม่ถูกจอง · รับงานแล้ว = จองเข้าคลังนี้แล้ว · 1 คนจองได้ 1 คลังต่อวัน
             {vis.hidden > 0 && <> · ไม่แสดงคนที่ไม่พร้อมในกะนี้ (ลา วันหยุด เข้าอีกกะ) {vis.hidden} คน</>}
           </p>
         </Card>
@@ -312,7 +333,7 @@ export default function PullSkillPage({ skill }: { skill: string }) {
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[14px] font-bold text-white" style={{ background: avColor(c.id) }}>{initials(p?.name ?? "?")}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold text-ink">{p?.name ?? "พนักงาน"}</span>
-                    <span className="block text-[12px] text-muted">{p?.warehouse_code ?? ""}{c.booking ? " · ยืนยันแล้ว" : " · รอบันทึก"}</span>
+                    <span className="block text-[12px] text-muted">{p?.warehouse_code ?? ""}{c.booking ? " · รับงานแล้ว" : " · รอบันทึก"}</span>
                     <EcomRemark task={data.ecom?.get(c.id)} />
                   </span>
                   {canEdit && (

@@ -113,7 +113,8 @@ test("จอง: สิทธิ์และวันที่", async () => {
   await assert.rejects(as(db, U.sup5, () => db.query(`select public.book_pull($1, public.pull_today() + 61, 'morning', $2)`, [WH5, JSON.stringify(item)])), /ไม่เกิน 60 วัน/);
   await assert.rejects(book(db, U.sup5, WH5, d, []), /ยังไม่ได้เลือก/);
   await assert.rejects(as(db, U.emp5, () => db.query(`select * from public.pull_pool($1, $2, 'morning')`, [WH5, d])), /ไม่มีสิทธิ์/);
-  await assert.rejects(as(db, U.admin32, () => db.query(`select * from public.pull_pool($1, $2, 'morning')`, [WH5, d])), /ไม่มีสิทธิ์/);
+  // 0047: หัวหน้า/แอดมินคลัง 32 ดูคลังกลางของคลัง 5 ได้ (หน่วยงานเดียวกัน · ดูอย่างเดียว จองไม่ได้ตามบรรทัดบน)
+  assert.ok((await as(db, U.admin32, () => rows(db, `select 1 from public.pull_pool($1, $2, 'morning')`, [WH5, d]))).length > 0);
   await assert.rejects(as(db, U.sup5, () => db.query(`insert into public.pull_bookings (work_date, shift, user_id, to_warehouse_id, skill_name) values ($1, 'morning', $2, $3, 'RT รับ')`, [d, U.emp32, WH5])), /permission denied/);
   // ผู้บริหารจองให้คลังไหนก็ได้
   assert.equal((await book(db, U.exec, WH5, d, item)).booked, 1);

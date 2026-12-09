@@ -1,6 +1,7 @@
 "use client";
 
 // บันทึกปริมาณงานประจำวัน (สไลด์ "ตรรกะก่อนดึงคน" ขั้นที่ 5): กรอกยอดงานคาดการณ์ต่อวัน/กะ แล้วเห็นคนที่ต้องการทันที
+// พอไม่พอ: ประเมินจากคนของทุกคลังในหน่วยงานรวมกันตามทักษะ (ใช้คนร่วมกัน WH5 + WH32) รวมความต้องการของคลังอื่นที่กรอกแล้ว
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
@@ -8,16 +9,19 @@ import { useApp } from "@/components/AuthProvider";
 import { Alert, Button, Card, Loading, inputCls } from "@/components/ui";
 import { Icon, type IconName } from "@/components/Icon";
 import { BarDate, BarSelect, PullBar, SkillIcon } from "@/components/pull/PullUI";
+import { GroupSummary } from "@/components/pull/GroupSummary";
+import { usePullWarehouses } from "@/components/pull/usePullWarehouses";
 import { usePullSelection } from "@/components/pull/usePullSelection";
 import { errText, sb } from "@/lib/supabase";
 import { useOptions } from "@/lib/useOptions";
 import { todayIso } from "@/lib/shifts";
 import { shortDay, thaiDate } from "@/lib/format";
 import { isGlobal, ROLE_RANK } from "@/lib/types";
-import { addDays, loadPool, loadPullConfig, loadWorkloads, volumesFor, type WorkloadRow } from "@/lib/pull-data";
+import { addDays, loadBookings, loadPool, loadPullConfig, loadRequirements, loadWorkloads, volumesFor, type WorkloadRow } from "@/lib/pull-data";
+import { groupPlan, type PeerBoard } from "@/lib/pull-group";
 import {
   SHIFT_LABEL, activeTasks, formatTyping, hoursOf, inputTypes, num, parseVolume, readiness, requirementRows, skillRequirements, skillStyle, splitChildren, splitVolume, staffShortage, totalRequired, typeVolume,
-  type PoolPerson, type PullConfig, type PullShift, type WorkloadType,
+  type Booking, type PoolPerson, type PullConfig, type PullShift, type WorkloadType,
 } from "@/lib/pull";
 
 type Msg = { tone: "success" | "error" | "warning"; text: string } | null;
@@ -32,6 +36,7 @@ export default function WorkloadPage() {
     return isGlobal(profile.role) ? act : act.filter((w) => myWarehouseIds.includes(w.id));
   }, [warehouses, myWarehouseIds, profile.role]);
   const { wh, date, shift, meetings, setWh, setDate, setShift } = usePullSelection(whs, profile.warehouse_id);
+  const { peersOf } = usePullWarehouses();
 
   const [cfg, setCfg] = useState<PullConfig | null>(null);
   const [loads, setLoads] = useState<WorkloadRow[]>([]);
@@ -94,6 +99,44 @@ export default function WorkloadPage() {
       live = false;
     };
   }, [demo, wh, date, shift]);
+
+  // คลังอื่นในหน่วยงานเดียวกัน: ต้องการกี่คน (จากยอดที่เขากรอกแล้ว) + การจองของทุกคลัง · โหลดไม่ได้ = ดูเฉพาะคลังนี้
+  const peerList = useMemo(() => peersOf(wh), [peersOf, wh]);
+  const [groupOf, setGroupOf] = useState<{ key: string; peers: PeerBoard[]; own: Booking[] } | null>(null);
+  const group = groupOf?.key === poolKey ? groupOf : null;
+  useEffect(() => {
+    if (!wh || peerList.length < 2) return;
+    let live = true;
+    const key = `${wh}|${date}|${shift}`;
+    (async () => {
+      try {
+        const others = peerList.filter((w) => w.id !== wh);
+        let peers: PeerBoard[];
+        let own: Booking[];
+        if (demo) {
+          const c = demo.previewPullConfig();
+          const vols = volumesFor(demo.previewPullWorkloads(), date, shift);
+          peers = others.map((w) => ({ wh: w.id, code: w.code, reqs: skillRequirements(c, w.id, requirementRows(c, w.id, date, shift, vols)), bookings: demo.previewPullBookings(w.id, date, shift) }));
+          own = demo.previewPullBookings(wh, date, shift);
+        } else {
+          [peers, own] = await Promise.all([
+            Promise.all(others.map(async (w) => {
+              const [reqs, bookings] = await Promise.all([loadRequirements(w.id, date, shift), loadBookings(w.id, date, shift)]);
+              return { wh: w.id, code: w.code, reqs, bookings };
+            })),
+            loadBookings(wh, date, shift),
+          ]);
+        }
+        if (live) setGroupOf({ key, peers, own });
+      } catch {
+        // โหลดคลังอื่นไม่ได้ = ประเมินเฉพาะคลังนี้ (ไม่ขวางการกรอก)
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [demo, wh, date, shift, peerList, version]);
+  const whCode = whs.find((w) => w.id === wh)?.code ?? "";
 
   const isManager = isGlobal(profile.role) || (ROLE_RANK[profile.role] >= ROLE_RANK.supervisor && myWarehouseIds.includes(wh));
   const canEdit = date >= today || isManager;
@@ -162,7 +205,7 @@ export default function WorkloadPage() {
         <div className="mb-4"><Alert tone="info">วันที่ผ่านไปแล้ว ดูได้อย่างเดียว (แก้ย้อนหลังได้เฉพาะแอดมินคลัง)</Alert></div>
       )}
 
-      <WorkloadForm key={`${wh}-${date}-${shift}-${version}`} cfg={cfg} wh={wh} date={date} shift={shift} saved={saved} pool={pool} canEdit={canEdit} unitLabel={unitLabel} onSave={save} />
+      <WorkloadForm key={`${wh}-${date}-${shift}-${version}`} cfg={cfg} wh={wh} whCode={whCode} date={date} shift={shift} saved={saved} pool={pool} group={group} canEdit={canEdit} unitLabel={unitLabel} onSave={save} />
 
       <PlanStrip
         cfg={cfg}
@@ -184,9 +227,10 @@ export default function WorkloadPage() {
 const TYPE_ICON = (t: WorkloadType): IconName => (/เช็ค|ตรวจ/.test(t.name) ? "clipboard" : /โหลด/.test(t.name) ? "truck" : /จ่าย|หยิบ/.test(t.name) ? "cart" : /เติม/.test(t.name) ? "forklift" : "box");
 
 function WorkloadForm({
-  cfg, wh, date, shift, saved, pool, canEdit, unitLabel, onSave,
+  cfg, wh, whCode, date, shift, saved, pool, group, canEdit, unitLabel, onSave,
 }: {
-  cfg: PullConfig; wh: string; date: string; shift: PullShift; saved: Record<string, number>; pool: PoolPerson[] | null; canEdit: boolean; unitLabel: (v: string) => string;
+  cfg: PullConfig; wh: string; whCode: string; date: string; shift: PullShift; saved: Record<string, number>; pool: PoolPerson[] | null;
+  group: { peers: PeerBoard[]; own: Booking[] } | null; canEdit: boolean; unitLabel: (v: string) => string;
   onSave: (v: Record<string, number | null>) => Promise<boolean>;
 }) {
   // กรอกเฉพาะยอดหลัก/งานที่กรอกเอง · งานที่แตกจากยอดหลักระบบคิดยอดให้ (แสดงใต้ยอดหลัก)
@@ -212,8 +256,11 @@ function WorkloadForm({
   const reqs = skillRequirements(cfg, wh, requirementRows(cfg, wh, date, shift, volumes));
   const total = totalRequired(reqs);
   const hours = hoursOf(cfg, wh, shift, date)?.hours;
-  const lack = pool ? staffShortage(reqs, pool) : null;
+  // มีคลังอื่นในหน่วยงาน: รวมความต้องการ (ยอดที่กำลังกรอกของคลังนี้ + ที่คลังอื่นบันทึกแล้ว) เทียบคนทุกคลังตามทักษะ
+  const plan = pool && group ? groupPlan([{ wh, code: whCode, reqs, bookings: group.own }, ...group.peers], pool) : null;
+  const lack = plan ? plan.lack : pool ? staffShortage(reqs, pool) : null;
   const lackOf = new Map((lack?.rows ?? []).map((r) => [r.skill, r]));
+  const allCodes = plan ? plan.perWh.map((w) => w.code).join(" + ") : "";
 
   async function submit() {
     if (bad.length) return;
@@ -316,10 +363,11 @@ function WorkloadForm({
             วิธีคำนวณ <Icon name="next" size={18} />
           </Link>
         </div>
-        {lack && lack.short > 0 && (
+        {plan && <GroupSummary plan={plan} selected={wh} embedded title={`กำลังคน ${allCodes} พอไหม${dirty ? " (รวมยอดที่ยังไม่บันทึก)" : ""}`} />}
+        {!plan && lack && lack.short > 0 && (
           <div className="mt-3">
             <Alert tone="error">
-              <b>กำลังคนไม่พอ</b> · ต้องการ {lack.need} คน แต่จัดคนที่พร้อมในกะนี้ลงได้ {lack.fill} คน · <b>ขาด {lack.short} คน</b>
+              <b>กำลังคนไม่พอ</b> · ต้องการ {lack.need} คน แต่จัดคนที่ว่างในกะนี้ลงได้ {lack.fill} คน · <b>ขาด {lack.short} คน</b>
               {lack.rows.some((x) => x.short > 0) && <> ({lack.rows.filter((x) => x.short > 0).map((x) => `${x.skill} ขาด ${x.short}`).join(", ")})</>}
               {" "}· พิจารณาขอคนจากคลังอื่น ปรับกะ หรือเลื่อนงาน
             </Alert>
@@ -336,7 +384,7 @@ function WorkloadForm({
                   {r.skill_name}
                   {l && (
                     <span className={`block text-[13px] font-semibold ${l.short > 0 ? "text-bad" : "text-muted"}`}>
-                      มีคนพร้อม {l.have} คน{l.short > 0 ? ` · ไม่พอ ขาด ${l.short} คน` : ""}
+                      {plan ? `${allCodes} ต้องการรวม ${l.need} · มีคนว่าง ${l.have} คน` : `มีคนว่าง ${l.have} คน`}{l.short > 0 ? ` · ไม่พอ ขาด ${l.short} คน` : ""}
                     </span>
                   )}
                 </span>

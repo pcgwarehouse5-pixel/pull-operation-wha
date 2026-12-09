@@ -49,7 +49,10 @@ export function usePullBoard(wh: string, date: string, shift: PullShift) {
   return { data, setData, err, reload, at };
 }
 
-/** กระดานของแต่ละคลัง (ใช้ในภาพรวม "ทุกคลัง") · คลังกลางโหลดครั้งเดียว เพราะทุกคลังในหน่วยงานใช้ชุดเดียวกัน */
+/**
+ * กระดานของแต่ละคลัง (ใช้ในภาพรวม "ทุกคลัง" และการใช้คนร่วมกัน) · คลังกลางโหลดครั้งเดียว เพราะทุกคลังในหน่วยงานใช้ชุดเดียวกัน
+ * สถานะในคลังกลางมองจากคลังแรก (ids[0]) · มองจากคลังอื่นใช้ poolFor()
+ */
 export type MultiBoard = { boards: { wh: string; reqs: SkillReq[]; bookings: Booking[] }[]; pool: PoolPerson[]; ecom: Map<string, string> | null };
 
 export function usePullBoardAll(whs: string[], date: string, shift: PullShift) {
