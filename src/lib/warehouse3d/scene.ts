@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { MAP_NEIGHBOR, WAREHOUSE_MAPS } from "./maps";
+import { MAP_BAND, WAREHOUSE_MAPS, sortMapKeys } from "./maps";
 import { workerIconUrl } from "../worker-icon";
 import { NO_FRAME, frameSrcRect, photoFrame } from "../photo-frame";
 import type { ViewMode, WhMap } from "./types";
@@ -22,6 +22,8 @@ export type PersonObj = {
   groupLabel: string;
   /** ใช้เลือกสีผิว/เสื้อของรูปการ์ตูน (เช่น รหัสพนักงาน) · ไม่ใส่ = ใช้ id */
   seed?: string;
+  /** ผังคลังของคนนี้ (ตอนแสดง 2 คลัง ลากได้เฉพาะในคลังของตัวเอง) · ไม่ใส่ = คลังแรก */
+  map?: string;
   /** ลิงก์รูปพนักงาน (ถ้ามี แสดงแทนรูปการ์ตูน · migration 0042) */
   photo?: string;
   /** บรรทัดที่ 2 ของป้าย เช่น "พัก 12:00" · สีพื้น/สีตัวอักษรของแถบนั้น */
@@ -34,7 +36,8 @@ export type Shot = { title: string; legend: { label: string; color: string }[] }
 export type Move = { id: string; x: number; y: number };
 
 export type Warehouse3D = {
-  show(key: string): void;
+  /** แสดงผังคลังเดียว หรือหลายคลังต่อกัน (เช่น WH32 + WH5) */
+  show(keys: string | string[]): void;
   view(mode?: ViewMode): void;
   lock(on: boolean): boolean;
   /** วางตัวคน (แทนชุดเดิมทั้งหมด) */
@@ -47,6 +50,10 @@ export type Warehouse3D = {
   onTap: ((id: string) => void) | null;
   /** ซูมกล้องพอดีตัวคนที่แสดงอยู่ (true) หรือกลับทั้งคลัง (false) */
   focus(on: boolean): void;
+  /** ซูมเป็นเปอร์เซ็นต์ (100 = พอดีจอ) */
+  zoom(pct: number): void;
+  /** ซูมเปลี่ยน (ล้อเมาส์/บีบนิ้ว/เปลี่ยนมุม) → เปอร์เซ็นต์ปัจจุบัน */
+  onZoom: ((pct: number) => void) | null;
   /** ภาพแผนที่ความละเอียดสูง + ป้ายชื่อ + หัวกระดาษ (PNG) */
   snapshot(shot: Shot): Promise<Blob | null>;
   dispose(): void;
@@ -73,6 +80,11 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   /* โฟกัส = กล้องซูมพอดีตัวคนที่แสดงอยู่ (ใช้ตอนกรองทีละตำแหน่ง) */
   let FOCUS = false;
   let cur: string | null = null;
+  /* ผังที่แสดงอยู่ (เรียงซ้าย→ขวา) · cur = ผังแรก ใช้ขนาดหน่วย/ความสูงชั้นวาง */
+  let CURS: string[] = [];
+  /* ระยะกล้องตอนพอดีจอ (= ซูม 100%) */
+  let BASE_D = 0;
+  let ZOOM = 100;
   let VMODE: ViewMode = "3d";
   let needs = true;
   let raf = 0;
@@ -142,8 +154,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   applyLock();
   controls.addEventListener("change", () => {
     needs = true;
-    const M = cur ? MAPS[cur] : null;
-    const B = M ? M.bounds : null;
+    const B = VIEWB;
     if (!B) return;
     const t = controls.target;
     const cx = Math.min(Math.max(t.x, B[0]), B[2]);
@@ -155,7 +166,17 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       camera.position.x += dx;
       camera.position.z += dz;
     }
+    syncZoom();
   });
+  /* เปอร์เซ็นต์ซูมจากระยะกล้อง · ป้ายชื่อโตตามซูม (ซูมออก = ป้ายเล็ก วางคนชิดกันได้ · ซูมเข้า = ป้ายใหญ่ขึ้นนิดหน่อย) */
+  function syncZoom() {
+    if (!BASE_D) return;
+    const pct = Math.round((BASE_D / Math.max(1, camera.position.distanceTo(controls.target))) * 100);
+    if (pct === ZOOM) return;
+    ZOOM = pct;
+    applyLk();
+    api.onZoom?.(pct);
+  }
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c6d4, 1.25));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.castShadow = true;
@@ -165,12 +186,19 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
 
   /* ขนาดป้ายตามความกว้างแผนที่: จอกว้าง (แคปขึ้นบอร์ดประชุม) = 80% ของขนาดฐาน (ผู้ใช้ขอย่อลง 20%) · แท็บเล็ต/มือถือ ย่อลงตามสัดส่วนเดิม ไม่ให้บังแผนที่ */
   let LK = 1;
+  /* ขนาดป้ายจริง = ขนาดตามจอ × ตามซูม (√ซูม · 70–135%) */
+  let LKE = 1;
+  const applyLk = () => {
+    const k = LK * Math.min(1.35, Math.max(0.7, Math.sqrt(ZOOM / 100)));
+    if (k !== LKE) { LKE = k; needs = true; }
+    el.style.setProperty("--lk", String(LKE));
+  };
   const sizeToEl = () => {
     const w = el.clientWidth, h = el.clientHeight;
     if (!w || !h) return false;
     const k = (w >= 1100 ? 1 : w >= 700 ? 0.8 : 0.6) * 0.8;
     if (k !== LK) { LK = k; needs = true; }
-    el.style.setProperty("--lk", String(LK));
+    applyLk();
     const c = renderer.getSize(new THREE.Vector2());
     if (c.x !== w || c.y !== h) {
       renderer.setSize(w, h, false);
@@ -181,7 +209,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     return true;
   };
   const ro = new ResizeObserver(() => {
-    if (sizeToEl() && LOCKED && cur) view();
+    /* ขนาดกรอบเปลี่ยน: จัดพอดีจอใหม่ถ้าล็อกมุมอยู่ หรือยังไม่ได้ซูมเอง (100%) */
+    if (sizeToEl() && cur && (LOCKED || Math.abs(ZOOM - 100) <= 2)) view();
     needs = true;
   });
   ro.observe(el);
@@ -194,6 +223,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     if (controls.update() || needs) {
       renderer.render(scene, camera);
       placeLabels();
+      placeBand();
       needs = false;
     }
   }
@@ -603,16 +633,16 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
 
   /* ---------- สร้างคลัง ---------- */
   let VIEWB: [number, number, number, number] | null = null;
-  function build(key: string) {
-    const M0 = MAPS[key];
-    if (!M0) return;
+  function build(keys: string[]) {
+    if (!keys.length) return;
     if (root) { scene.remove(root); disposeTree(root); }
     root = new THREE.Group();
     scene.add(root);
-    cur = key;
-    /* คลังข้างเคียงในอาคารเดียวกัน (เช่น WH32 อยู่ซ้ายของ WH5) วาดต่อกันในฉากเดียว · กล้องยังจับคลังที่เลือก */
-    const nk = MAP_NEIGHBOR[key], N0 = nk ? MAPS[nk] : undefined;
-    const parts: [WhMap, string][] = N0 ? [[M0, key], [N0, nk!]] : [[M0, key]];
+    CURS = keys;
+    cur = keys[0];
+    /* วาดเฉพาะคลังที่เลือก (ผู้ใช้ขอ 9 ธ.ค. 2569: เลือก WH5 = เห็นแค่ WH5 · เลือกทั้ง 2 คลัง = วาดต่อกันในฉากเดียว) */
+    const parts: [WhMap, string][] = keys.map((k) => [MAPS[k], k]);
+    makeBand();
     const UB = parts.reduce((b, [m]) => [Math.min(b[0], m.bounds[0]), Math.min(b[1], m.bounds[1]), Math.max(b[2], m.bounds[2]), Math.max(b[3], m.bounds[3])], [Infinity, Infinity, -Infinity, -Infinity]);
     const [x0, y0, x1, y1] = UB, W = x1 - x0, D = y1 - y0, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2;
     /* มุมกล้องเริ่มต้น: ทั้งอาคาร (ทุกคลังที่วาด) เฉพาะในอาคาร ไม่รวมลานจอดหน้าคลัง */
@@ -621,7 +651,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -1, cz); ground.receiveShadow = true; add(ground);
     const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 4, D), new THREE.MeshStandardMaterial({ color: TH.floor, roughness: 0.9 }));
     floor.position.set(cx, -2, cz); floor.receiveShadow = true; add(floor);
-    const addContent = (M: WhMap, key: string, neighbor: boolean) => {
+    const addContent = (M: WhMap, key: string) => {
       const H = M.rackH;
       for (const z of M.zones || []) {
         const [zx, zy, zw, zh] = z.r, p = new THREE.Mesh(new THREE.PlaneGeometry(zw, zh), new THREE.MeshStandardMaterial({ color: z.c, roughness: 1 }));
@@ -764,14 +794,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       inst(shut, 0xd9341e, { metal: 0.3 });
       inst(shU, 0x46505c, { metal: 0.4 }); inst(shB, 0x16a34a, { metal: 0.2 }); inst(shG, 0xffffff, { vary: [0xeef4fa, 0xdfeaf5, 0xf7f9fc, 0xcfe0f0, 0xe6eef7, 0xbcd4ea] });
       inst(yel, 0xf5c400); inst(blk, 0x1b1d21); inst(blu, 0x1f4fa8); inst(roll, 0x8d98a5, { metal: 0.5 });
-      /* ป้ายชื่อคลังข้างเคียง (ลอยเหนือกลางคลัง) ให้รู้ว่าเป็นอีกคลังในอาคารเดียวกัน */
-      if (neighbor) {
-        const [bx0, by0, bx1, by1] = M.bounds, t = textSprite(`${M.name} (คลังข้างเคียง)`, 46, "#1b2a5c", "rgba(255,255,255,.92)");
-        t.position.set((bx0 + bx1) / 2, (M.rack ? M.rack.h * M.pxm : H) + 30, (by0 + by1) / 2);
-        add(t);
-      }
     };
-    for (const [m, k] of parts) addContent(m, k, m !== M0);
+    for (const [m, k] of parts) addContent(m, k);
     mergeStatic(root);
     /* แสง + เงา + หมอก ตามขนาดคลัง */
     const span = Math.max(W, D);
@@ -800,7 +824,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     const tgt = new THREE.Vector3(cx, 0, cz);
     let d = Math.max(W, D) * 1.2;
     const right = new THREE.Vector3(), up = new THREE.Vector3(), v = new THREE.Vector3(), tf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-    const X0 = -0.99, X1 = 0.99, Y0 = -0.98, Y1 = 0.92, cx0 = (X0 + X1) / 2, cy0 = (Y0 + Y1) / 2;
+    /* เว้นที่ด้านล่างให้แถบชื่อคลัง */
+    const X0 = -0.99, X1 = 0.99, Y0 = -0.98 + (BAND_PX / Math.max(1, el.clientHeight)) * 2, Y1 = 0.92, cx0 = (X0 + X1) / 2, cy0 = (Y0 + Y1) / 2;
     for (let k = 0; k < 11; k++) {
       camera.position.copy(tgt).addScaledVector(dir, d); camera.lookAt(tgt); camera.updateMatrixWorld();
       let a = 1e9, b = -1e9, c = 1e9, e = -1e9;
@@ -816,6 +841,56 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     const az = Math.atan2(dir.x, dir.z);
     controls.minAzimuthAngle = top ? -Infinity : az - 0.7; controls.maxAzimuthAngle = top ? Infinity : az + 0.7;
     camera.lookAt(controls.target); controls.update(); needs = true;
+    BASE_D = d;
+    ZOOM = 0;
+    syncZoom();
+  }
+  function setZoom(pct: number) {
+    if (!BASE_D) return;
+    const p = Math.min(500, Math.max(40, pct));
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    const d = Math.min(controls.maxDistance, Math.max(controls.minDistance, (BASE_D * 100) / p));
+    camera.position.copy(controls.target).addScaledVector(dir, d);
+    camera.lookAt(controls.target);
+    controls.update();
+    needs = true;
+    syncZoom();
+  }
+
+  /* ---------- แถบชื่อคลังด้านล่าง (Export / Domestics) · แบ่งตามแนวรอยต่อของคลังบนจอ ---------- */
+  const BAND_PX = 34;
+  const band = document.createElement("div");
+  band.style.cssText = `position:absolute;left:0;right:0;bottom:0;height:${BAND_PX}px;pointer-events:none;z-index:2`;
+  el.appendChild(band);
+  let SEGS: { key: string; el: HTMLDivElement; color: string; text: string }[] = [];
+  function makeBand() {
+    band.replaceChildren();
+    SEGS = CURS.filter((k) => MAP_BAND[k] || MAPS[k]).map((k) => {
+      const b = MAP_BAND[k] ?? { t: MAPS[k].name, c: "#1b2a5c" };
+      const s = document.createElement("div");
+      s.textContent = b.t;
+      s.style.cssText = `position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;color:#fff;background:${b.c};font:800 15px/1 ${FONT};letter-spacing:.06em;border-top:3px solid rgba(255,255,255,.85);box-shadow:0 -2px 8px rgba(11,42,74,.18)`;
+      band.appendChild(s);
+      return { key: k, el: s, color: b.c, text: b.t };
+    });
+  }
+  function placeBand() {
+    const W = el.clientWidth;
+    if (!SEGS.length || !W) return;
+    /* ตำแหน่งบนจอของขอบหน้าแต่ละคลัง (มุมหน้าซ้าย/ขวาที่พื้น) → เรียงตามจอ แล้วแบ่งแถบตรงกลางรอยต่อ */
+    const xs = SEGS.map((s) => {
+      const [x0, , x1, y1] = MAPS[s.key].bounds, a = toPx(x0, 0, y1).sx, b = toPx(x1, 0, y1).sx;
+      return { s, lo: Math.min(a, b), hi: Math.max(a, b) };
+    }).sort((p, q) => p.lo + p.hi - (q.lo + q.hi));
+    let left = 0;
+    xs.forEach((x, i) => {
+      const right = i === xs.length - 1 ? W : Math.min(W, Math.max(left, (x.hi + xs[i + 1].lo) / 2));
+      x.s.el.style.left = `${left}px`;
+      x.s.el.style.width = `${Math.max(0, right - left)}px`;
+      x.s.el.style.display = right - left < 8 ? "none" : "flex";
+      if (i < xs.length - 1) x.s.el.style.borderRight = "3px solid #fff";
+      left = right;
+    });
   }
 
   /* ---------- ตัวคน + ป้ายชื่อ + ลากวาง ---------- */
@@ -925,8 +1000,9 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   };
 
   /* ตำแหน่งที่เคยวางนอกอาคาร (ลานจอดเดิม) → แสดงชิดขอบในอาคาร */
+  const mapOf = (p: PersonObj) => MAPS[p.map && CURS.includes(p.map) ? p.map : cur ?? ""] ?? null;
   const inside = (p: PersonObj): PersonObj => {
-    const M = cur ? MAPS[cur] : null;
+    const M = mapOf(p);
     if (!M) return p;
     const [x0, y0, x1, y1] = M.bounds, m = M.pxm * 3;
     const x = Math.min(Math.max(p.x, x0 + m), x1 - m), y = Math.min(Math.max(p.y, y0 + m), y1 - m);
@@ -1024,13 +1100,12 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       o.tag.style.display = show ? "flex" : "none";
       o.box = null;
       if (!show) continue;
-      const w = o.tag.offsetWidth, h = o.tag.offsetHeight, x = clampX(q.sx - w / 2, w);
-      let y = q.sy - h;
-      for (let k = 0; k < 8 && hits([x, y, x + w, y + h]); k++) y -= h * 0.55;
+      /* ป้ายชนกันได้ (ไม่เด้งหนีกัน · ผู้ใช้ขอ 9 ธ.ค. 2569: วางคนชิดกันได้) · คนใกล้กล้องทับคนไกล · คนที่กำลังลากอยู่บนสุด */
+      const w = o.tag.offsetWidth, h = o.tag.offsetHeight, x = clampX(q.sx - w / 2, w), y = q.sy - h;
       taken.push([x, y, x + w, y + h]);
       o.box = { x, y, w, h };
       o.tag.style.transform = `translate(${x}px, ${y}px)`;
-      o.tag.style.zIndex = String(1000 - Math.round(q.z * 900));
+      o.tag.style.zIndex = drag?.ids.includes(o.p.id) ? "1500" : String(1000 - Math.round(q.z * 900));
     }
     /* ป้ายกลุ่ม: ถ้าชนป้ายที่วางไปแล้ว ย่อเหลือจำนวนคน (ชื่อเต็มอยู่ในคำอธิบายเมื่อชี้ และในแถบตัวกรอง) */
     const order = [...GRPS.values()].sort((a, b) => b.ids.length - a.ids.length);
@@ -1082,10 +1157,12 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     const g = groundAt(e.clientX, e.clientY);
     if (!g) return;
     drag.moved = true;
-    const [x0, y0, x1, y1] = MAPS[cur].bounds, dx = g.x - drag.start.x, dz = g.z - drag.start.z;
+    const dx = g.x - drag.start.x, dz = g.z - drag.start.z;
     for (const [id, s0] of drag.orig) {
       const o = OBJS.get(id);
       if (!o) continue;
+      /* ลากได้เฉพาะในคลังของคนนั้น (ตอนแสดง 2 คลัง) */
+      const [x0, y0, x1, y1] = (mapOf(o.p) ?? MAPS[cur]).bounds;
       o.p = { ...o.p, x: Math.min(Math.max(s0.x + dx, x0), x1), y: Math.min(Math.max(s0.y + dz, y0), y1) };
       o.mesh.position.set(o.p.x, 0, o.p.y);
     }
@@ -1203,7 +1280,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       m.fillStyle = silver;
       m.fill();
       shadow(false);
-      disc(cx, cy, c.w / 2 - RING1 * LK);
+      disc(cx, cy, c.w / 2 - RING1 * LKE);
       m.fillStyle = NAVY;
       m.fill();
       const i = at(o.inner), ir = i.w / 2, gy = i.y + i.h * 0.35;
@@ -1230,7 +1307,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       m.restore();
       /* ชื่อ: สีส้มทอง ขอบน้ำเงิน */
       m.textAlign = "center";
-      m.font = `800 ${NAME_PX * LK}px ${FONT}`;
+      m.font = `800 ${NAME_PX * LKE}px ${FONT}`;
       const n = at(o.nm), nx = n.x + n.w / 2, ny = n.y + n.h / 2;
       m.shadowColor = "rgba(0,0,0,.35)";
       m.shadowBlur = 4;
@@ -1254,7 +1331,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
         m.lineWidth = TAB_EDGE;
         m.strokeStyle = TAB_FG;
         m.stroke();
-        m.font = `700 ${SUB_PX * LK}px ${FONT}`;
+        m.font = `700 ${SUB_PX * LKE}px ${FONT}`;
         m.fillStyle = o.p.subFg ?? "#16204a";
         m.fillText(o.p.sub, r.x + r.w / 2, r.y + r.h / 2);
       }
@@ -1271,9 +1348,22 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       m.strokeStyle = "#ffffff";
       m.stroke();
       m.textAlign = "center";
-      m.font = `700 ${GROUP_PX * LK}px ${FONT}`;
+      m.font = `700 ${GROUP_PX * LKE}px ${FONT}`;
       m.fillStyle = "#ffffff";
       m.fillText(g.tag.textContent ?? "", b.x + b.w / 2, b.y + b.h / 2);
+    }
+    /* แถบชื่อคลังด้านล่าง (Export / Domestics) */
+    for (const sg of SEGS) {
+      if (sg.el.style.display === "none") continue;
+      const r = at(sg.el);
+      m.fillStyle = sg.color;
+      m.fillRect(r.x, r.y, r.w, r.h);
+      m.fillStyle = "rgba(255,255,255,.85)";
+      m.fillRect(r.x, r.y, r.w, 3);
+      m.textAlign = "center";
+      m.font = `800 15px ${FONT}`;
+      m.fillStyle = "#ffffff";
+      m.fillText(sg.text, r.x + r.w / 2, r.y + r.h / 2 + 1);
     }
     m.restore();
     m.textAlign = "left";
@@ -1288,9 +1378,10 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
   loop();
 
   const api: Warehouse3D = {
-    show(key) {
+    show(keys) {
       sizeToEl();
-      if (key !== cur) { setPeople([]); build(key); }
+      const list = sortMapKeys(Array.isArray(keys) ? keys : [keys]);
+      if (list.join("+") !== CURS.join("+")) { setPeople([]); build(list); }
     },
     view,
     lock(on) { LOCKED = !!on; applyLock(); if (LOCKED) view(); return LOCKED; },
@@ -1303,6 +1394,8 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
     },
     onMove: null,
     onTap: null,
+    zoom: setZoom,
+    onZoom: null,
     focus(on) {
       FOCUS = !!on;
       view();
@@ -1315,6 +1408,7 @@ export function createWarehouse3D(el: HTMLElement, opt: { mobile: boolean; font?
       window.removeEventListener("pointerup", endDrag);
       window.removeEventListener("pointercancel", endDrag);
       layer.remove();
+      band.remove();
       OBJS = new Map();
       GRPS = new Map();
       scene.remove(peopleRoot);

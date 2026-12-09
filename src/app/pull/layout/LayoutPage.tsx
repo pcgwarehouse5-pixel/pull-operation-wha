@@ -11,7 +11,7 @@ import { Alert, Button, Card, Loading, Modal } from "@/components/ui";
 import { Icon, type IconName } from "@/components/Icon";
 import { BoardBar, SkillIcon } from "@/components/pull/PullUI";
 import { usePullSelection } from "@/components/pull/usePullSelection";
-import { usePullBoard } from "@/components/pull/usePullBoard";
+import { usePullBoard, type BoardData } from "@/components/pull/usePullBoard";
 import { errText, sb } from "@/lib/supabase";
 import { useOptions } from "@/lib/useOptions";
 import { todayIso } from "@/lib/shifts";
@@ -19,8 +19,8 @@ import { shortDay } from "@/lib/format";
 import { isGlobal } from "@/lib/types";
 import { addDays, loadMapHistory } from "@/lib/pull-data";
 import { SHIFT_LABEL, hhmm, skillGroup, skillStyle, type Booking, type PoolPerson } from "@/lib/pull";
-import { WAREHOUSE_MAPS, warehouseMapKey } from "@/lib/warehouse3d/maps";
-import { placePeople, skillAnchors, type HistoryRow } from "@/lib/warehouse3d/placement";
+import { WAREHOUSE_MAPS, sortMapKeys, warehouseMapKey } from "@/lib/warehouse3d/maps";
+import { placePeople, skillAnchors, type HistoryRow, type Placed as MapPlaced } from "@/lib/warehouse3d/placement";
 import type { Move, PersonObj } from "@/lib/warehouse3d/scene";
 import { Warehouse3D } from "@/components/pull/Warehouse3D";
 import { WorkerIcon } from "@/components/pull/WorkerIcon";
@@ -52,8 +52,17 @@ export default function LayoutPage() {
   }, [warehouses, myWarehouseIds, profile.role]);
   const sel = usePullSelection(whs, profile.warehouse_id);
   const { data, setData, err, reload, at } = usePullBoard(sel.wh, sel.date, sel.shift);
+  /* ผังคลังบนแผนที่: คลังที่เลือก (ค่าเริ่ม) หรือ "ทั้ง 2 คลัง" = แสดงคลังที่มีผังอีกคลังต่อกัน พร้อมคนที่จองเข้าคลังนั้น (ตำแหน่งตามที่คลังนั้นบันทึกไว้) */
+  const [mapAll, setMapAll] = useState(false);
+  const mapWhs = useMemo(() => whs.filter((w) => warehouseMapKey(w.code)), [whs]);
+  const whCode = whs.find((w) => w.id === sel.wh)?.code ?? "";
+  const mapKey = warehouseMapKey(whCode);
+  const otherWh = mapAll && mapKey ? (mapWhs.find((w) => w.id !== sel.wh) ?? null) : null;
+  const otherKey = otherWh ? (warehouseMapKey(otherWh.code) ?? "") : "";
+  const other = usePullBoard(otherWh?.id ?? "", sel.date, sel.shift);
+  const otherData = otherWh ? other.data : null;
   /* รูปพนักงาน (ถ้ามี) แทนไอคอนการ์ตูน · ลิงก์ชั่วคราว 1 ชม. */
-  const bookedIds = useMemo(() => (data?.bookings ?? []).map((b) => b.user_id), [data]);
+  const bookedIds = useMemo(() => [...(data?.bookings ?? []), ...(otherData?.bookings ?? [])].map((b) => b.user_id), [data, otherData]);
   const photos = usePhotoUrls(bookedIds);
   const opts = useOptions(["pull_break_time", "pull_duty"]);
   const dutyList = (opts.pull_duty ?? []).filter((o) => o.is_active).sort((a, b) => a.sort_order - b.sort_order);
@@ -68,15 +77,14 @@ export default function LayoutPage() {
   /* ตำแหน่งที่ติ๊กเลือกแสดง (ไม่ติ๊กเลย = ทุกตำแหน่ง) · ใช้ทั้งบนแผนที่และการ์ดด้านล่าง (แคปไปประชุมได้ตรงกัน) */
   const [mapOn, setMapOn] = useState<string[]>([]);
   const [hist, setHist] = useState<HistoryRow[]>([]);
+  const [histO, setHistO] = useState<HistoryRow[]>([]);
 
   /* เวลาพัก 2 รอบของผลัดที่เลือก: เลือกรอบแรก ระบบรู้รอบ 2 เอง (ตั้งค่าตัวเลือก → เวลาพัก (Pull)) */
   const breaks = useMemo(() => breakSlots(opts.pull_break_time, sel.shift), [opts.pull_break_time, sel.shift]);
   const breakIndex = (t: string | null) => (t ? breaks.findIndex((b) => b.first === t) : -1);
   const breakColor = (t: string | null) => (t ? BREAK_COLORS[Math.max(0, breakIndex(t)) % BREAK_COLORS.length] : null);
   const pairOf = (t: string | null | undefined): BreakSlot | null => breakPair(opts.pull_break_time, sel.shift, t);
-  const whCode = whs.find((w) => w.id === sel.wh)?.code ?? "";
   const canEdit = sel.date >= today;
-  const mapKey = warehouseMapKey(whCode);
 
   /* จุดที่แต่ละตำแหน่งเคยวางล่าสุดในคลังนี้ (ใช้วางคนที่ยังไม่ได้ลาก) */
   useEffect(() => {
@@ -94,22 +102,49 @@ export default function LayoutPage() {
       live = false;
     };
   }, [demo, sel.wh, mapKey, at]);
+  const otherId = otherWh?.id ?? "";
+  useEffect(() => {
+    if (!otherId) return;
+    let live = true;
+    (async () => {
+      try {
+        const h = demo ? demo.previewPullMapHistory(otherId) : await loadMapHistory(otherId);
+        if (live) setHistO(h);
+      } catch {
+        if (live) setHistO([]);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [demo, otherId, other.at]);
 
-  /* ตำแหน่งบนแผนที่ของทุกคน (คิดจากทุกคน ไม่ขึ้นกับตัวกรอง → กล่องไม่กระโดดเวลาเปลี่ยนตัวกรอง) */
+  /* ชุดข้อมูลที่แสดงบนแผนที่: คลังที่เลือก (+ อีกคลังเมื่อเลือก "ทั้ง 2 คลัง") */
+  const mapSets = useMemo(() => {
+    const sets: { key: string; data: BoardData; hist: HistoryRow[] }[] = [];
+    if (data && mapKey) sets.push({ key: mapKey, data, hist });
+    if (otherData && otherKey) sets.push({ key: otherKey, data: otherData, hist: histO });
+    return sets;
+  }, [data, mapKey, hist, otherData, otherKey, histO]);
+
+  /* ตำแหน่งบนแผนที่ของทุกคน (คิดจากทุกคน ไม่ขึ้นกับตัวกรอง → กล่องไม่กระโดดเวลาเปลี่ยนตัวกรอง) · แต่ละคลังวางในผังของตัวเอง */
   const mapPos = useMemo(() => {
-    if (!data || !mapKey) return {};
-    return placePeople(
-      data.bookings.map((b) => ({ id: b.id, skill: b.skill_name, x: b.map_x ?? null, y: b.map_y ?? null })),
-      skillAnchors(hist),
-      WAREHOUSE_MAPS[mapKey],
-    );
-  }, [data, mapKey, hist]);
+    const out: Record<string, MapPlaced> = {};
+    for (const st of mapSets)
+      Object.assign(out, placePeople(
+        st.data.bookings.map((b) => ({ id: b.id, skill: b.skill_name, x: b.map_x ?? null, y: b.map_y ?? null })),
+        skillAnchors(st.hist),
+        WAREHOUSE_MAPS[st.key],
+      ));
+    return out;
+  }, [mapSets]);
 
   const mapPeople = useMemo<PersonObj[]>(() => {
-    if (!data) return [];
-    const who = new Map(data.pool.map((p) => [p.user_id, p]));
     const firsts = breakSlots(opts.pull_break_time, sel.shift).map((x) => x.first);
-    return data.bookings
+    const both = mapSets.length > 1;
+    return mapSets.flatMap((st) => {
+      const who = new Map(st.data.pool.map((p) => [p.user_id, p]));
+      return st.data.bookings
       .filter((b) => mapPos[b.id] && (mapOn.length === 0 || mapOn.includes(b.skill_name)))
       .filter((b) => mapSrc === "ทั้งหมด" || who.get(b.user_id)?.warehouse_code === mapSrc)
       .map((b) => {
@@ -117,13 +152,16 @@ export default function LayoutPage() {
         /* ป้ายบนแผนที่: รูปการ์ตูน (เหมือนการ์ด) + ชื่อเล่น + เวลาพัก 2 รอบ (สีเดียวกับการ์ด) */
         return {
           id: b.id, x: mapPos[b.id].x, y: mapPos[b.id].y, color: skillStyle(b.skill_name).color,
-          label: p?.nickname || p?.name.split(" ")[0] || "พนักงาน", seed: b.user_id, photo: photos.get(b.user_id), group: b.skill_name, groupLabel: b.skill_name,
+          label: p?.nickname || p?.name.split(" ")[0] || "พนักงาน", seed: b.user_id, photo: photos.get(b.user_id), map: st.key,
+          /* 2 คลัง: กลุ่มแยกตามคลัง (ลากป้ายกลุ่มแล้วย้ายเฉพาะคนในคลังนั้น) */
+          group: both ? `${st.key}|${b.skill_name}` : b.skill_name, groupLabel: b.skill_name,
           sub: `${b.duty ? `${b.duty} · ` : ""}${pair ? breakShort(pair) : "ยังไม่ตั้งเวลาพัก"}`,
           subBg: t ? BREAK_COLORS[Math.max(0, firsts.indexOf(t)) % BREAK_COLORS.length] : "#eef1f6",
           subFg: t ? "#16204a" : "#5a6482",
         };
       });
-  }, [data, mapPos, mapSrc, mapOn, opts.pull_break_time, sel.shift, photos]);
+    });
+  }, [mapSets, mapPos, mapSrc, mapOn, opts.pull_break_time, sel.shift, photos]);
 
   const bar = (
     <BoardBar
@@ -138,6 +176,14 @@ export default function LayoutPage() {
 
   const byId = new Map(data.pool.map((p) => [p.user_id, p]));
   const placed: Placed[] = data.bookings.map((b) => ({ booking: b, person: byId.get(b.user_id) }));
+  /* คนบนแผนที่ทั้งหมด (รวมอีกคลังตอนเลือก "ทั้ง 2 คลัง") */
+  const whoAll = new Map([...data.pool, ...(otherData?.pool ?? [])].map((p) => [p.user_id, p]));
+  const mapBookings = mapSets.length ? mapSets.flatMap((st) => st.data.bookings) : data.bookings;
+  const placedAll: Placed[] = mapBookings.map((b) => ({ booking: b, person: whoAll.get(b.user_id) }));
+  const reloadAll = () => {
+    reload();
+    if (otherWh) other.reload();
+  };
   const skills = [...new Set([...data.reqs.map((r) => r.skill_name), ...placed.map((p) => p.booking.skill_name)])];
   const groups = [...new Set(skills.map(skillGroup))];
   const ticked = (s: string) => mapOn.length === 0 || mapOn.includes(s);
@@ -150,11 +196,11 @@ export default function LayoutPage() {
     try {
       if (demo) {
         demo.previewSetPullBreak(p.booking.id, time);
-        reload();
+        reloadAll();
       } else {
         const { error } = await sb().rpc("set_pull_break", { p_id: p.booking.id, p_time: time });
         if (error) throw error;
-        reload();
+        reloadAll();
       }
       setEditing(null);
       setMsg({ tone: "success", text: `ตั้งเวลาพัก ${p.person?.name ?? ""} ${time ?? "(ล้าง)"} แล้ว${demo ? " · โหมดตัวอย่าง" : ""}` });
@@ -214,12 +260,14 @@ export default function LayoutPage() {
     const ids = new Set(moves.map((m) => m.id));
     const r1 = (v: number) => Math.round(v * 10) / 10;
     const extra = moves.some((m) => m.x !== null)
-      ? data.bookings.filter((b) => !ids.has(b.id) && b.map_x == null && mapPos[b.id]).map((b) => ({ id: b.id, x: r1(mapPos[b.id].x), y: r1(mapPos[b.id].y) }))
+      ? mapBookings.filter((b) => !ids.has(b.id) && b.map_x == null && mapPos[b.id]).map((b) => ({ id: b.id, x: r1(mapPos[b.id].x), y: r1(mapPos[b.id].y) }))
       : [];
     const items = [...moves, ...extra];
     const at2 = new Map(items.map((i) => [i.id, i]));
     const now = new Date().toISOString();
-    setData((d) => (d ? { ...d, bookings: d.bookings.map((b) => (at2.has(b.id) ? { ...b, map_x: at2.get(b.id)!.x, map_y: at2.get(b.id)!.y, map_at: at2.get(b.id)!.x === null ? null : now } : b)) } : d));
+    const upd = (d: BoardData | null) => (d ? { ...d, bookings: d.bookings.map((b) => (at2.has(b.id) ? { ...b, map_x: at2.get(b.id)!.x, map_y: at2.get(b.id)!.y, map_at: at2.get(b.id)!.x === null ? null : now } : b)) } : d);
+    setData(upd);
+    if (otherWh) other.setData(upd);
     try {
       if (demo) demo.previewSetPullPositions(items);
       else {
@@ -229,36 +277,39 @@ export default function LayoutPage() {
       setMsg({ tone: "success", text: `${note}${demo ? " · โหมดตัวอย่าง" : ""}` });
     } catch (e) {
       setMsg({ tone: "error", text: `บันทึกตำแหน่งไม่สำเร็จ: ${errText(e)}` });
-      reload();
+      reloadAll();
     }
   }
   const onMapMove = (moves: Move[]) => {
-    const b = data.bookings.find((x) => x.id === moves[0]?.id);
-    const who = b ? byId.get(b.user_id) : undefined;
+    const b = mapBookings.find((x) => x.id === moves[0]?.id);
+    const who = b ? whoAll.get(b.user_id) : undefined;
     void savePositions(moves, moves.length > 1 ? `ย้ายกลุ่ม ${b?.skill_name ?? ""} (${moves.length} คน) แล้ว` : `ย้าย ${who?.nickname || who?.name || "พนักงาน"} แล้ว`);
   };
   /* ปุ่ม "บันทึกผัง": ตรึงตำแหน่งที่เห็นอยู่ของทุกคนในผลัดนี้ (รวมคนที่ซ่อนด้วยตัวกรอง) */
-  const unsaved = data.bookings.filter((b) => b.map_x == null && mapPos[b.id]);
-  const lastSave = data.bookings.reduce<string | null>((m, b) => (b.map_at && (!m || b.map_at > m) ? b.map_at : m), null);
+  const unsaved = mapBookings.filter((b) => b.map_x == null && mapPos[b.id]);
+  const lastSave = mapBookings.reduce<string | null>((m, b) => (b.map_at && (!m || b.map_at > m) ? b.map_at : m), null);
   const saveLayout = () => {
     if (!unsaved.length) return;
     const r1 = (v: number) => Math.round(v * 10) / 10;
-    void savePositions(unsaved.map((b) => ({ id: b.id, x: r1(mapPos[b.id].x), y: r1(mapPos[b.id].y) })), `บันทึกผังแล้ว ${data.bookings.length} คน · ทุกคนที่เปิดดูผลัดนี้จะเห็นตำแหน่งเดียวกัน`);
+    void savePositions(unsaved.map((b) => ({ id: b.id, x: r1(mapPos[b.id].x), y: r1(mapPos[b.id].y) })), `บันทึกผังแล้ว ${mapBookings.length} คน · ทุกคนที่เปิดดูผลัดนี้จะเห็นตำแหน่งเดียวกัน`);
   };
   const resetMap = () => {
     if (!mapPeople.length || !window.confirm(`จัดเรียง ${mapPeople.length} คนที่แสดงบนแผนที่ใหม่อัตโนมัติ (ตำแหน่งที่ลากไว้ของรอบนี้จะถูกล้าง · จัดเสร็จแล้วกด \"บันทึกผัง\" อีกครั้ง)?`)) return;
     void savePositions(mapPeople.map((p) => ({ id: p.id, x: null, y: null })), `จัดเรียงใหม่อัตโนมัติ ${mapPeople.length} คนแล้ว`);
   };
-  const srcCodes = [...new Set(placed.map((p) => p.person?.warehouse_code).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, "th", { numeric: true }));
-  const mapSkills = [...new Set(placed.map((p) => p.booking.skill_name))];
+  const srcCodes = [...new Set(placedAll.map((p) => p.person?.warehouse_code).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, "th", { numeric: true }));
+  const mapSkills = [...new Set(placedAll.map((p) => p.booking.skill_name))];
   const chip = (on: boolean) => `min-h-10 shrink-0 rounded-full px-3 text-[14px] font-semibold ring-1 ${on ? "bg-sky text-ink ring-brand" : "bg-white text-muted ring-line"}`;
   /* กรองอยู่ = ซูมเข้าหาคนกลุ่มนั้น · หัวภาพที่บันทึก = คลัง วันที่ กะ + ตำแหน่งที่แสดง (จำนวนคน) */
   const filtered = mapSrc !== "ทั้งหมด" || mapOn.length > 0;
-  const shownSkills = mapSkills.filter((s) => mapPeople.some((p) => p.group === s));
+  const shownSkills = mapSkills.filter((s) => mapPeople.some((p) => p.groupLabel === s));
+  /* ชื่อผังที่แสดง เช่น "WH32 + WH5" */
+  const mapCodes = sortMapKeys(mapSets.map((st) => st.key)).map((k) => WAREHOUSE_MAPS[k].short);
+  const mapTitle = mapCodes.length > 1 ? mapCodes.join(" + ") : whCode;
   const shot = {
-    title: `ผังตำแหน่ง ${whCode} · ${shortDay(sel.date)} · ${sel.shiftLabel(sel.shift)}${mapSrc !== "ทั้งหมด" ? ` · พนักงานจาก ${mapSrc}` : ""}`,
-    legend: shownSkills.map((s) => ({ label: `${s} ${mapPeople.filter((p) => p.group === s).length} คน`, color: skillStyle(s).color })),
-    file: `ผังตำแหน่ง-${whCode}-${sel.date}-${sel.shift === "morning" ? "กะเช้า" : "กะดึก"}${mapOn.length ? "-" + mapOn.join("+") : ""}.png`.replace(/[\\/:*?"<>|()\s]+/g, "_"),
+    title: `ผังตำแหน่ง ${mapTitle} · ${shortDay(sel.date)} · ${sel.shiftLabel(sel.shift)}${mapSrc !== "ทั้งหมด" ? ` · พนักงานจาก ${mapSrc}` : ""}`,
+    legend: shownSkills.map((s) => ({ label: `${s} ${mapPeople.filter((p) => p.groupLabel === s).length} คน`, color: skillStyle(s).color })),
+    file: `ผังตำแหน่ง-${mapCodes.length > 1 ? mapCodes.join("+") : whCode}-${sel.date}-${sel.shift === "morning" ? "กะเช้า" : "กะดึก"}${mapOn.length ? "-" + mapOn.join("+") : ""}.png`.replace(/[\\/:*?"<>|()\s]+/g, "_"),
   };
 
   return (
@@ -268,11 +319,22 @@ export default function LayoutPage() {
       {msg && <div className="mb-4"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
       {mapKey && (
         <Warehouse3D
-          mapKey={mapKey} people={mapPeople} editable={canEdit} onMove={onMapMove}
-          onTap={(id) => { const p = placed.find((x) => x.booking.id === id); if (p && canEdit) setEditing(p); }}
+          maps={otherKey ? [mapKey, otherKey] : [mapKey]} people={mapPeople} editable={canEdit} onMove={onMapMove}
+          onTap={(id) => { const p = placedAll.find((x) => x.booking.id === id); if (p && canEdit) setEditing(p); }}
           focus={filtered} focusKey={`${mapSrc}|${mapOn.join(",")}`} shot={shot}
+          save={canEdit ? { unsaved: unsaved.length, last: lastSave ? timeTh(lastSave) : null, onSave: saveLayout } : undefined}
         >
-          {placed.length === 0 ? (
+          {mapWhs.length > 1 && (
+            <div className="mb-2 flex items-center gap-2 overflow-x-auto pb-1">
+              <span className="shrink-0 text-[14px] font-semibold text-ink">ผังคลัง</span>
+              {mapWhs.map((w) => (
+                <button key={w.id} type="button" aria-pressed={!mapAll && sel.wh === w.id} className={chip(!mapAll && sel.wh === w.id)} onClick={() => { setMapAll(false); sel.setWh(w.id); }}>{w.code}</button>
+              ))}
+              <button type="button" aria-pressed={mapAll} className={chip(mapAll)} onClick={() => setMapAll(true)}>ทั้ง 2 คลัง</button>
+              {mapAll && <span className="shrink-0 text-[13px] text-muted">· การ์ดด้านล่างเป็นของ {whCode}</span>}
+            </div>
+          )}
+          {placedAll.length === 0 ? (
             <p className="text-[14px] text-muted">ยังไม่มีคนที่จองเข้าคลังนี้ในวัน/กะนี้ · จองแล้วจะขึ้นเป็นป้ายรูปการ์ตูนพร้อมชื่อบนแผนที่ สีตามตำแหน่งงาน</p>
           ) : (
             <div className="space-y-2">
@@ -286,10 +348,10 @@ export default function LayoutPage() {
                   <p className="min-w-0 flex-1 text-[14px] text-ink">
                     <b>ยังไม่ได้บันทึกผัง {unsaved.length} คน</b>
                     {canEdit
-                      ? " · จัดเสร็จแล้วกด \"บันทึกผัง\" เพื่อให้หัวหน้าและพนักงานคนอื่นเห็นตำแหน่งตรงกับที่คุณจัด"
+                      ? " · จัดเสร็จแล้วกดปุ่มเขียว \"บันทึกผัง\" มุมขวาบนของแผนที่ (หรือปุ่มนี้) เพื่อให้ทุกคนเห็นตำแหน่งตรงกับที่คุณจัด"
                       : " · ตำแหน่งของคนกลุ่มนี้เป็นตำแหน่งชั่วคราวที่ระบบวางให้"}
                   </p>
-                  {canEdit && <Button size="sm" onClick={saveLayout}>บันทึกผัง</Button>}
+                  {canEdit && <Button onClick={saveLayout}>บันทึกผัง</Button>}
                 </div>
               )}
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -317,14 +379,14 @@ export default function LayoutPage() {
                         <input type="checkbox" aria-label={`แสดง ${s} ในผัง`} className="h-6 w-6 shrink-0 cursor-pointer" style={{ accentColor: c }} checked={on} onChange={() => setMapOn(on ? mapOn.filter((x) => x !== s) : [...mapOn, s])} />
                         <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: c }} />
                         <span className={on ? "text-ink" : ""}>{s}</span>
-                        <span className="rounded-full bg-paper px-2 text-[13px] text-muted">{placed.filter((p) => p.booking.skill_name === s).length}</span>
+                        <span className="rounded-full bg-paper px-2 text-[13px] text-muted">{placedAll.filter((p) => p.booking.skill_name === s).length}</span>
                       </label>
                     );
                   })}
                 </div>
               </fieldset>
               <p className="flex flex-wrap items-center gap-x-3 text-[13px] text-muted">
-                แสดงบนแผนที่ {mapPeople.length} จาก {placed.length} คน{filtered ? " · ซูมเข้าหาตำแหน่งที่เลือกให้แล้ว · การ์ดด้านล่างแสดงเฉพาะตำแหน่งที่ติ๊กด้วย" : " · ติ๊กตำแหน่งเพื่อแสดงเฉพาะตำแหน่งนั้น (ติ๊กได้หลายตำแหน่ง)"}
+                แสดงบนแผนที่ {mapPeople.length} จาก {placedAll.length} คน{filtered ? " · ซูมเข้าหาตำแหน่งที่เลือกให้แล้ว · การ์ดด้านล่างแสดงเฉพาะตำแหน่งที่ติ๊กด้วย" : " · ติ๊กตำแหน่งเพื่อแสดงเฉพาะตำแหน่งนั้น (ติ๊กได้หลายตำแหน่ง)"}
                 {canEdit && mapPeople.length > 0 && (
                   <button type="button" onClick={resetMap} className="min-h-10 font-semibold text-brand underline">↺ จัดเรียงใหม่อัตโนมัติ</button>
                 )}
