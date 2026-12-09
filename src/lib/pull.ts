@@ -371,9 +371,15 @@ export type SkillSummary = {
 
 const working = (p: PoolPerson) => p.status === "ready" || p.status === "booked_here" || p.status === "busy";
 
-/** สรุปต่อทักษะ + ภาพรวม (คนที่มีหลายทักษะนับครั้งเดียวในภาพรวม) */
+/**
+ * สรุปต่อทักษะ + ภาพรวม (คนที่มีหลายทักษะนับครั้งเดียวในภาพรวม)
+ * นับเฉพาะคนและการจองของตำแหน่งที่อยู่บนบอร์ด (ทักษะที่ผูกงาน) · คนที่ไม่มีทักษะบนบอร์ดเลยไม่นับ
+ * total = booked + elsewhere + left เสมอ (elsewhere = คลังอื่นจองไปในกะเดียวกัน)
+ */
 export function summarize(reqs: SkillReq[], pool: PoolPerson[], bookings: Booking[]) {
-  const mine = bookings.filter((b) => b.status === "booked");
+  const skills = new Set(reqs.map((q) => q.skill_name));
+  const has = (p: PoolPerson) => p.skills.some((s) => skills.has(s));
+  const mine = bookings.filter((b) => b.status === "booked" && skills.has(b.skill_name));
   const rows: SkillSummary[] = reqs.map((q) => {
     const booked = mine.filter((b) => b.skill_name === q.skill_name).length;
     const need = q.complete ? q.required : null;
@@ -387,18 +393,62 @@ export function summarize(reqs: SkillReq[], pool: PoolPerson[], bookings: Bookin
       rate: need === null ? null : need === 0 ? 100 : Math.min(100, Math.round((booked / need) * 100)),
     };
   });
-  const skills = new Set(reqs.map((q) => q.skill_name));
-  const has = (p: PoolPerson) => p.skills.some((s) => skills.has(s));
   const need = totalRequired(reqs);
   const booked = mine.length;
+  const left = pool.filter((p) => p.status === "ready" && has(p)).length;
+  const elsewhere = pool.filter((p) => p.status === "busy" && has(p)).length;
   return {
     rows,
-    total: pool.filter((p) => working(p) && has(p)).length,
+    total: booked + elsewhere + left,
     need,
     booked,
+    elsewhere,
     waiting: need === null ? null : rows.reduce((n, r) => n + (r.waiting ?? 0), 0),
-    left: pool.filter((p) => p.status === "ready" && has(p)).length,
+    left,
     rate: need === null ? null : need === 0 ? 100 : Math.min(100, Math.round((booked / need) * 100)),
+  };
+}
+
+/** คนที่มีทักษะอย่างน้อย 1 ตำแหน่งบนบอร์ด */
+export function onBoard(pool: PoolPerson[], skills: Iterable<string>): PoolPerson[] {
+  const set = new Set(skills);
+  return pool.filter((p) => p.skills.some((s) => set.has(s)));
+}
+
+/**
+ * รวมกระดานหลายคลังเป็นภาพรวม "ทุกคลัง"
+ *   ตำแหน่งชื่อเดียวกันรวมเป็นใบเดียว: ต้องการ = รวมทุกคลัง (คลังไหนยังคำนวณไม่ได้ = ยังไม่รู้)
+ *   คลังกลางเป็นชุดเดียวกันทุกคลังในหน่วยงาน: คนที่คลังอื่นจองไป (busy) นับเป็น "จองแล้ว" ของภาพรวม
+ *   เรียงตามลำดับบนบอร์ดของแต่ละคลัง (ลำดับเท่ากันเรียงตามคลังที่มาก่อน)
+ */
+export function mergeBoards(boards: { reqs: SkillReq[]; bookings: Booking[] }[], pool: PoolPerson[]): { reqs: SkillReq[]; bookings: Booking[]; pool: PoolPerson[] } {
+  const map = new Map<string, SkillReq & { seen: number }>();
+  let seen = 0;
+  for (const b of boards) {
+    for (const q of b.reqs) {
+      const m = map.get(q.skill_name);
+      if (!m) {
+        map.set(q.skill_name, { ...q, seen: seen++ });
+        continue;
+      }
+      const complete = m.complete && q.complete;
+      map.set(q.skill_name, {
+        ...m,
+        skill_order: Math.min(m.skill_order, q.skill_order),
+        complete,
+        fte: complete && m.fte !== null && q.fte !== null ? Math.round((m.fte + q.fte) * 10000) / 10000 : null,
+        required: complete && m.required !== null && q.required !== null ? m.required + q.required : null,
+        missing: m.missing ?? q.missing,
+      });
+    }
+  }
+  const reqs: SkillReq[] = [...map.values()]
+    .sort((a, b) => a.skill_order - b.skill_order || a.seen - b.seen)
+    .map((q) => ({ skill_name: q.skill_name, skill_order: q.skill_order, fte: q.fte, required: q.required, complete: q.complete, missing: q.missing }));
+  return {
+    reqs,
+    bookings: boards.flatMap((b) => b.bookings),
+    pool: pool.map((p) => (p.status === "busy" ? { ...p, status: "booked_here" as const } : p)),
   };
 }
 

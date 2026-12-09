@@ -11,13 +11,14 @@ import { EcomRemark } from "@/components/pull/EcomRemark";
 import { errText } from "@/lib/supabase";
 import { isGlobal, ROLE_RANK } from "@/lib/types";
 import { loadLeftoverNotes, saveLeftoverNotes, type LeftoverNote } from "@/lib/pull-data";
-import { SHIFT_LABEL, hhmm, skillStyle, type PoolPerson, type PullShift } from "@/lib/pull";
+import { SHIFT_LABEL, hhmm, onBoard, skillStyle, type PoolPerson, type PullShift } from "@/lib/pull";
 import { shortDay } from "@/lib/format";
 
 const MAX = 200;
 const posOf = (p: PoolPerson) => p.emp_position?.trim() || "ไม่ระบุตำแหน่ง";
 
-export function LeftoverStaff({ pool, ecom, date, shift, canEditDate }: { pool: PoolPerson[]; ecom: Map<string, string> | null; date: string; shift: PullShift; canEditDate: boolean }) {
+/** skills = ตำแหน่งบนบอร์ด: แสดงเฉพาะคนที่มีทักษะอย่างน้อย 1 ตำแหน่ง (ยอดตรงกับ "คนคงเหลือ" ด้านบน) */
+export function LeftoverStaff({ pool, skills, ecom, date, shift, canEditDate }: { pool: PoolPerson[]; skills: string[]; ecom: Map<string, string> | null; date: string; shift: PullShift; canEditDate: boolean }) {
   const { profile, myWarehouseIds, demo } = useApp();
   const [notes, setNotes] = useState<Map<string, LeftoverNote>>(new Map());
   const [err, setErr] = useState("");
@@ -38,12 +39,13 @@ export function LeftoverStaff({ pool, ecom, date, shift, canEditDate }: { pool: 
     };
   }, [demo, date, shift]);
 
+  const skillKey = skills.join("|");
   const left = useMemo(
     () =>
-      pool
+      onBoard(pool, skillKey.split("|"))
         .filter((p) => p.status === "ready")
         .sort((a, b) => a.warehouse_code.localeCompare(b.warehouse_code, "th", { numeric: true }) || posOf(a).localeCompare(posOf(b), "th") || (a.start_min ?? 9999) - (b.start_min ?? 9999) || a.employee_code.localeCompare(b.employee_code)),
-    [pool],
+    [pool, skillKey],
   );
   const whs = [...new Map(left.map((p) => [p.warehouse_id, p.warehouse_code])).entries()];
   const shown = left.filter((p) => !wh || p.warehouse_id === wh);
@@ -79,7 +81,7 @@ export function LeftoverStaff({ pool, ecom, date, shift, canEditDate }: { pool: 
         <div>
           <h2 className="flex items-center gap-2 text-xl font-bold text-brand"><Icon name="users" size={24} /> กำลังคนที่เหลือ หลังทุกคลังจองแล้ว</h2>
           <p className="text-[14px] text-muted">
-            {shortDay(date)} {SHIFT_LABEL[shift]} · คนที่เข้ากะนี้ ไม่ได้ลา และยังไม่ถูกจองเข้าคลังไหน · หัวหน้าคลังใส่หมายเหตุว่าจะให้ไปทำอะไร ทุกคลังเห็น
+            {shortDay(date)} {SHIFT_LABEL[shift]} · คนที่เข้ากะนี้ ไม่ได้ลา ยังไม่ถูกจองเข้าคลังไหน และมีทักษะตรงกับตำแหน่งบนบอร์ด · หัวหน้าคลังใส่หมายเหตุว่าจะให้ไปทำอะไร ทุกคลังเห็น
           </p>
         </div>
         <span className="rounded-xl bg-[#fdf3e1] px-3 py-1.5 text-lg font-bold text-[#b45309]">เหลือ {left.length} คน</span>

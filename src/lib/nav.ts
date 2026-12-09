@@ -53,6 +53,8 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
       { key: "pull-workload", module: "pull", href: "/pull/workload", label: "กรอกปริมาณงาน", desc: "ยอดงานคาดการณ์ต่อวัน/กะ เห็นคนที่ต้องการทันที", icon: "leave", minRole: "supervisor" },
       { key: "pull-requirements", module: "pull", href: "/pull/requirements", label: "ผลคำนวณกำลังคน", desc: "สูตรและตัวเลขรายทักษะ ตรวจสอบย้อนกลับได้", icon: "chart", minRole: "supervisor" },
       { key: "pull-layout", module: "pull", href: "/pull/layout", label: "ผังตำแหน่งพนักงาน", desc: "ใครอยู่ตำแหน่งไหน เวลาพัก ใช้ประชุมก่อนเริ่มงาน", icon: "grid", minRole: "supervisor" },
+      { key: "pull-ranking", module: "pull", href: "/pull/ranking", label: "ลำดับทักษะพนักงาน", desc: "ในแต่ละตำแหน่ง ใครมีทักษะมากที่สุด แต่ละทักษะมีกี่คน", icon: "chart", minRole: "supervisor" },
+      { key: "pull-stats", module: "pull", href: "/pull/stats", label: "สถิติจองคน & คนเหลือ", desc: "ย้อนหลังแต่ละตำแหน่ง จองเท่าไหร่ เหลือเท่าไหร่ ใช้ตัดสินลด/เพิ่มคน", icon: "chart", minRole: "supervisor" },
       { key: "pull-dashboard", module: "pull", href: "/pull/dashboard", label: "Dashboard ผู้บริหาร", desc: "ความต้องการเทียบจองแล้ว ทุกคลัง แนวโน้ม 7 วัน", icon: "chart", minRole: "supervisor" },
       { key: "pull-settings", module: "pull", href: "/pull/settings", label: "ตั้งค่า Pull", desc: "ทักษะที่ดึงได้ Productivity ประเภทงาน ชั่วโมงต่อกะ", icon: "link", minRole: "admin" },
     ],

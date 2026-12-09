@@ -100,16 +100,19 @@ export function BarDate({ value, onChange, min, max }: { value: string; onChange
 
 /** แถบหัวของหน้ากระดานดึงคน: คลังปลายทาง วันที่ กะ และปุ่มรีเฟรช */
 export function BoardBar({
-  title, sub, whs, wh, setWh, date, setDate, shift, setShift, max, onRefresh, at, meetings,
+  title, sub, whs, wh, setWh, date, setDate, shift, setShift, max, onRefresh, at, meetings, allOption,
 }: {
   title: string; sub?: string; whs: { id: string; code: string }[]; wh: string; setWh: (v: string) => void; date: string; setDate: (v: string) => void;
   shift: "morning" | "night"; setShift: (v: "morning" | "night") => void; max?: string; onRefresh?: () => void; at?: Date | null;
   /** เวลาประชุมเริ่มงานของแต่ละกะ แสดงต่อท้ายชื่อกะ */
   meetings?: { morning: string; night: string };
+  /** เพิ่มตัวเลือก "ทุกคลัง" (ค่า "all") */
+  allOption?: boolean;
 }) {
   return (
     <PullBar title={title} sub={sub}>
       <BarSelect label="คลัง" value={wh} onChange={setWh}>
+        {allOption && <option value="all">ทุกคลัง</option>}
         {whs.map((w) => (
           <option key={w.id} value={w.id}>{w.code}</option>
         ))}

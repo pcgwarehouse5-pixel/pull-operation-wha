@@ -1,7 +1,7 @@
 // ทดสอบตัวเลขหน้าสรุปกำลังพล (ข้อมูลสมมติ)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarize, hhmm } from "../src/lib/pull.ts";
+import { summarize, hhmm, onBoard, mergeBoards } from "../src/lib/pull.ts";
 
 const P = (code, status, skills) => ({ user_id: code, employee_code: code, name: code, nickname: null, emp_position: null, warehouse_id: "w", warehouse_code: "W", shift_code: "D8", start_min: 480, status, reason: null, skills, booking_id: null, booked_to: null, booked_to_code: null, booked_skill: null });
 const B = (user, skill, status = "booked") => ({ id: user, work_date: "2026-11-08", shift: "morning", user_id: user, from_warehouse_id: "w", to_warehouse_id: "w", skill_name: skill, status, break_time: null, booked_at: "" });
@@ -37,4 +37,31 @@ test("เวลาเข้างาน", () => {
   assert.equal(hhmm(1230), "20:30");
   assert.equal(hhmm(1500), "01:00");
   assert.equal(hhmm(null), "—");
+});
+
+test("นับเฉพาะคนและการจองของตำแหน่งบนบอร์ด · กำลังคนทั้งหมด = จองแล้ว + คลังอื่นจอง + เหลือ", () => {
+  // g มีแต่ทักษะที่ไม่อยู่บนบอร์ด (เช่น แอดมิน) → ไม่นับ · การจองทักษะนอกบอร์ดไม่นับ
+  const pool = [P("a", "ready", ["RT"]), P("c", "booked_here", ["RT"]), P("d", "busy", ["Checker"]), P("g", "ready", ["แอดมิน"]), P("h", "booked_here", ["แอดมิน"])];
+  const s = summarize([R("RT", 2), R("Checker", 1)], pool, [B("c", "RT"), B("h", "แอดมิน")]);
+  assert.equal(s.booked, 1);
+  assert.equal(s.elsewhere, 1);
+  assert.equal(s.left, 1);
+  assert.equal(s.total, s.booked + s.elsewhere + s.left);
+  assert.deepEqual(onBoard(pool, ["RT", "Checker"]).map((p) => p.user_id), ["a", "c", "d"]);
+});
+
+test("รวมทุกคลัง: ตำแหน่งชื่อเดียวกันรวมยอด · คลังไหนยังไม่รู้ = ยังไม่รู้ · คนที่คลังอื่นจองนับเป็นจองแล้ว", () => {
+  const Rq = (skill, order, required, complete = true) => ({ ...R(skill, required, complete), skill_order: order });
+  const w5 = { reqs: [Rq("OP", 1, 2), Rq("RT D", 2, 1), Rq("Picker", 3, null, false)], bookings: [B("a", "OP")] };
+  const w32 = { reqs: [Rq("OP", 1, 3), Rq("RT E", 2, 2)], bookings: [B("b", "RT E")] };
+  const pool = [P("a", "busy", ["OP"]), P("b", "booked_here", ["RT E"]), P("c", "ready", ["OP", "RT D"])];
+  const m = mergeBoards([w5, w32], pool);
+  assert.deepEqual(m.reqs.map((q) => [q.skill_name, q.required]), [["OP", 5], ["RT D", 1], ["RT E", 2], ["Picker", null]]);
+  assert.equal(m.pool.find((p) => p.user_id === "a").status, "booked_here");
+  const s = summarize(m.reqs, m.pool, m.bookings);
+  assert.equal(s.booked, 2);
+  assert.equal(s.elsewhere, 0, "ภาพรวมทุกคลังไม่มีคลังอื่น");
+  assert.equal(s.left, 1);
+  assert.equal(s.total, 3);
+  assert.equal(s.need, null, "มีตำแหน่งที่ยังคำนวณไม่ได้");
 });

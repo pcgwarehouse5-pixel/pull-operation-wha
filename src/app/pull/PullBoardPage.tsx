@@ -2,38 +2,90 @@
 
 // หน้าสรุปกำลังพลที่ต้องการ (ไฟล์ "Pull-Operation Operation & Dashboard" หน้า 1)
 // กดการ์ดตำแหน่ง → ไปหน้าดึงกำลังคนทีละตำแหน่ง
-import { useMemo } from "react";
+// เลือกคลัง "ทุกคลัง" = รวมทุกคลังที่ดูแล (ตำแหน่งชื่อเดียวกันรวมเป็นใบเดียว แล้วกดชื่อคลังในการ์ดเพื่อไปดึงคน)
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AuthProvider";
 import { Alert, Loading } from "@/components/ui";
 import { Icon, type IconName } from "@/components/Icon";
 import { BoardBar, ProgressBar, SkillIcon } from "@/components/pull/PullUI";
 import { usePullSelection } from "@/components/pull/usePullSelection";
-import { usePullBoard } from "@/components/pull/usePullBoard";
+import { usePullBoard, usePullBoardAll } from "@/components/pull/usePullBoard";
 import { LeftoverStaff } from "@/components/pull/LeftoverStaff";
 import { todayIso } from "@/lib/shifts";
 import { shortDay } from "@/lib/format";
 import { isGlobal } from "@/lib/types";
 import { addDays } from "@/lib/pull-data";
-import { SHIFT_LABEL, skillStyle, staffShortage, summarize } from "@/lib/pull";
+import { SHIFT_LABEL, mergeBoards, skillStyle, staffShortage, summarize, type SkillSummary } from "@/lib/pull";
+
+const ALL_KEY = "wha-pull-board-all";
 
 export default function PullBoardPage() {
-  const { profile, warehouses, myWarehouseIds } = useApp();
+  const { profile, warehouses, myWarehouseIds, units } = useApp();
   const today = todayIso();
   const whs = useMemo(() => {
     const act = warehouses.filter((w) => w.is_active).sort((a, b) => a.code.localeCompare(b.code, "th", { numeric: true }));
     return isGlobal(profile.role) ? act : act.filter((w) => myWarehouseIds.includes(w.id));
   }, [warehouses, myWarehouseIds, profile.role]);
   const sel = usePullSelection(whs, profile.warehouse_id);
-  const { data, err, reload, at } = usePullBoard(sel.wh, sel.date, sel.shift);
+  const router = useRouter();
+  const [allPick, setAllPick] = useState(() => {
+    try {
+      return typeof window !== "undefined" && sessionStorage.getItem(ALL_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  // "ทุกคลัง" = คลังในหน่วยงานเดียวกับคลังที่เลือก ที่เปิดเมนู Pull (คลังกลางเป็นชุดเดียวกัน) · ไม่รวมหน่วยงานอื่น เช่น หน้าร้าน
+  const groupWhs = useMemo(() => {
+    const unit = whs.find((w) => w.id === sel.wh)?.unit_id;
+    const pull = new Set(units.filter((u) => u.modules.includes("pull")).map((u) => u.id));
+    return whs.filter((w) => w.unit_id === unit && (!w.unit_id || pull.has(w.unit_id)));
+  }, [whs, sel.wh, units]);
+  const multi = allPick && groupWhs.length > 1;
+  const one = usePullBoard(multi ? "" : sel.wh, sel.date, sel.shift);
+  const allIds = useMemo(() => (multi ? groupWhs.map((w) => w.id) : []), [multi, groupWhs]);
+  const all = usePullBoardAll(allIds, sel.date, sel.shift);
   const whCode = whs.find((w) => w.id === sel.wh)?.code ?? "";
+  const err = multi ? all.err : one.err;
+  const at = multi ? all.at : one.at;
+  const reload = multi ? all.reload : one.reload;
+  const data = useMemo(() => {
+    if (!multi) return one.data;
+    if (!all.data) return null;
+    return { ...mergeBoards(all.data.boards, all.data.pool), ecom: all.data.ecom };
+  }, [multi, one.data, all.data]);
+  /** ทุกคลัง: ยอดของแต่ละคลังต่อตำแหน่ง (แสดงในการ์ด กดเพื่อไปดึงคนเข้าคลังนั้น) */
+  const perWh = useMemo(() => {
+    if (!multi || !all.data) return null;
+    const pool = all.data.pool;
+    return all.data.boards.map((b) => ({ wh: b.wh, code: whs.find((w) => w.id === b.wh)?.code ?? "", rows: new Map(summarize(b.reqs, pool, b.bookings).rows.map((r) => [r.skill, r])) }));
+  }, [multi, all.data, whs]);
+
+  const pickWh = (v: string) => {
+    const on = v === "all";
+    setAllPick(on);
+    try {
+      sessionStorage.setItem(ALL_KEY, on ? "1" : "0");
+    } catch {
+      // ไม่จำก็ใช้งานได้
+    }
+    if (!on) sel.setWh(v);
+  };
+  const openSkill = (wh: string, skill: string) => {
+    sel.setWh(wh);
+    router.push(`/pull/skill/${encodeURIComponent(skill)}`);
+  };
 
   const bar = (
     <BoardBar
       title="Pull Operation · สรุปกำลังพลที่ต้องการ"
-      sub={`${whCode} · ${shortDay(sel.date)} · ${sel.shiftLabel(sel.shift)} · กดการ์ดตำแหน่งเพื่อดึงคน`}
-      whs={whs} wh={sel.wh} setWh={sel.setWh} date={sel.date} setDate={sel.setDate} shift={sel.shift} setShift={sel.setShift}
+      sub={multi
+        ? `ทุกคลัง (${groupWhs.map((w) => w.code).join(" + ")}) · ${shortDay(sel.date)} · ${sel.shiftLabel(sel.shift)} · กดชื่อคลังในการ์ดเพื่อดึงคน`
+        : `${whCode} · ${shortDay(sel.date)} · ${sel.shiftLabel(sel.shift)} · กดการ์ดตำแหน่งเพื่อดึงคน`}
+      whs={whs} wh={multi ? "all" : sel.wh} setWh={pickWh} allOption={groupWhs.length > 1} date={sel.date} setDate={sel.setDate} shift={sel.shift} setShift={sel.setShift}
       max={addDays(today, 60)} onRefresh={reload} at={at} meetings={sel.meetings}
     />
   );
@@ -53,11 +105,12 @@ export default function PullBoardPage() {
       ) : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Kpi icon="users" color="#2563eb" label="กำลังคนทั้งหมด" value={s.total} hint="คนในคลังกลางที่มีทักษะและเข้ากะนี้" />
+            <Kpi icon="users" color="#2563eb" label="กำลังคนทั้งหมด" value={s.total}
+              hint={multi ? `คนที่มีทักษะตามตำแหน่งบนบอร์ด · จองแล้ว ${s.booked} + เหลือ ${s.left}` : `คนที่มีทักษะตามตำแหน่งบนบอร์ด · จองเข้าคลังนี้ ${s.booked} + คลังอื่นจอง ${s.elsewhere} + เหลือ ${s.left}`} />
             <Kpi icon="leave" color="#0ea5e9" label="ต้องการทั้งหมด" value={s.need} hint={s.need === null ? "ยังคำนวณไม่ครบ" : undefined} />
             <Kpi icon="check" color="#1e8e5a" label="จองแล้วทั้งหมด" value={s.booked} />
             <Kpi icon="clock" color="#e5484d" label="รอจองทั้งหมด" value={s.waiting} tint="#fdecec" />
-            <Kpi icon="users" color="#f59e0b" label="คนคงเหลือ" value={s.left} tint="#fdf3e1" hint="ยังว่าง พร้อมดึง" wide />
+            <Kpi icon="users" color="#f59e0b" label="คนคงเหลือ" value={s.left} tint="#fdf3e1" hint="ยังว่าง พร้อมดึง · เฉพาะตำแหน่งบนบอร์ด" wide />
           </div>
 
           {missingAll && (
@@ -85,17 +138,16 @@ export default function PullBoardPage() {
               const st = skillStyle(r.skill);
               const short = r.need !== null && r.booked < r.need;
               const q = data.reqs.find((x) => x.skill_name === r.skill);
-              return (
-                <li key={r.skill}>
-                  <Link
-                    href={`/pull/skill/${encodeURIComponent(r.skill)}`}
-                    className={`block overflow-hidden rounded-[20px] bg-white ring-1 transition hover:-translate-y-0.5 hover:shadow-md ${short ? "ring-[#f5b5b7]" : r.need !== null ? "ring-[#bfe3cf]" : "ring-line"}`}
-                  >
-                    <div className="flex items-center gap-3 px-4 py-3" style={{ background: `linear-gradient(90deg, ${st.tint}, #ffffff)` }}>
-                      <SkillIcon name={r.skill} size={48} />
-                      <span className="min-w-0 flex-1 text-xl leading-snug font-bold break-words text-ink">{r.skill}</span>
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-brand shadow-sm"><Icon name="next" size={20} /></span>
-                    </div>
+              const ring = short ? "ring-[#f5b5b7]" : r.need !== null ? "ring-[#bfe3cf]" : "ring-line";
+              const head = (
+                <div className="flex items-center gap-3 px-4 py-3" style={{ background: `linear-gradient(90deg, ${st.tint}, #ffffff)` }}>
+                  <SkillIcon name={r.skill} size={48} />
+                  <span className="min-w-0 flex-1 text-xl leading-snug font-bold break-words text-ink">{r.skill}</span>
+                  {!multi && <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-brand shadow-sm"><Icon name="next" size={20} /></span>}
+                </div>
+              );
+              const body = (
+                <>
                     <div className="grid grid-cols-4 divide-x divide-line px-2 pt-2 text-center">
                       <Stat label="ต้องการ" value={r.need} color="text-brand" />
                       <Stat label="จองแล้ว" value={r.booked} color="text-ok" />
@@ -109,17 +161,54 @@ export default function PullBoardPage() {
                         <p className="mt-1.5 flex items-center gap-1 text-[14px] font-bold text-bad"><Icon name="alert" size={18} /> กำลังคนไม่พอ ขาด {lackOf.get(r.skill)!.short} คน</p>
                       )}
                     </div>
-                  </Link>
+                </>
+              );
+              if (!multi) {
+                return (
+                  <li key={r.skill}>
+                    <Link href={`/pull/skill/${encodeURIComponent(r.skill)}`} className={`block overflow-hidden rounded-[20px] bg-white ring-1 transition hover:-translate-y-0.5 hover:shadow-md ${ring}`}>
+                      {head}
+                      {body}
+                    </Link>
+                  </li>
+                );
+              }
+              const parts = (perWh ?? []).flatMap((w) => {
+                const x = w.rows.get(r.skill);
+                return x ? [{ wh: w.wh, code: w.code, x }] : [];
+              });
+              return (
+                <li key={r.skill} className={`overflow-hidden rounded-[20px] bg-white ring-1 ${ring}`}>
+                  {head}
+                  {body}
+                  <div className="flex flex-wrap gap-2 border-t border-line px-4 py-2.5">
+                    {parts.map((p) => (
+                      <WhChip key={p.wh} code={p.code} skill={r.skill} x={p.x} onClick={() => openSkill(p.wh, r.skill)} />
+                    ))}
+                  </div>
                 </li>
               );
             })}
           </ul>
 
           {data.ecom === null && <div className="mt-4"><Alert tone="warning">โหลดแผน ECOM ไม่สำเร็จ ตอนนี้จึงยังไม่ขึ้นเตือน · กดปุ่มรีเฟรชด้านบนอีกครั้ง</Alert></div>}
-          <LeftoverStaff key={`${sel.date}-${sel.shift}`} pool={data.pool} ecom={data.ecom} date={sel.date} shift={sel.shift} canEditDate={sel.date >= today} />
+          <LeftoverStaff key={`${sel.date}-${sel.shift}`} pool={data.pool} skills={data.reqs.map((q) => q.skill_name)} ecom={data.ecom} date={sel.date} shift={sel.shift} canEditDate={sel.date >= today} />
         </>
       )}
     </AppShell>
+  );
+}
+
+/** ปุ่มคลังในการ์ด (ภาพรวมทุกคลัง): จองแล้ว/ต้องการของคลังนั้น · กดไปดึงคนเข้าคลังนั้น */
+function WhChip({ code, skill, x, onClick }: { code: string; skill: string; x: SkillSummary; onClick: () => void }) {
+  const short = x.need !== null && x.booked < x.need;
+  return (
+    <button type="button" onClick={onClick} aria-label={`ดึงคน ${skill} เข้า ${code} · จองแล้ว ${x.booked} จาก ${x.need ?? "ยังไม่รู้"}`}
+      className={`flex min-h-11 items-center gap-1.5 rounded-xl px-3 font-semibold ring-1 transition hover:shadow-sm ${short ? "bg-[#fdecec] text-[#c0262d] ring-[#f5b5b7]" : "bg-[#eaf7f0] text-[#166a43] ring-[#bfe3cf]"}`}>
+      <span>{code}</span>
+      <span className="tabular-nums">{x.booked}/{x.need ?? "—"}</span>
+      <Icon name="next" size={16} />
+    </button>
   );
 }
 
