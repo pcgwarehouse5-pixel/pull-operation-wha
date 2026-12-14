@@ -15,6 +15,7 @@ import { addMonths, currentMonth, fmtMinutes, monthDates, shiftDef, shiftTimeTex
 import { OT_DAY_COLOR, otDayKind } from "@/lib/shift-grid";
 import { ecomColor, ecomTextKey } from "@/lib/shift-ecom";
 import { ecomOf } from "@/lib/my-data";
+import { leaveCellText, leaveDayMap, leaveOnDay, type DayLeave, type LeaveSpan } from "@/lib/shift-leave";
 import { localizeError, useI18n, type Fmt, type T } from "@/i18n";
 
 type TeamRow = { user_id: string; first_name_th: string; nickname: string | null; position: string | null; work_date: string; shift_code: string; holiday_work: "OFF" | "HOL" | null };
@@ -22,7 +23,7 @@ type TeamRow = { user_id: string; first_name_th: string; nickname: string | null
 export default function MyShiftsPage() {
   const { profile: me, demo, modules, viewAs } = useApp();
   const { t, fmt } = useI18n();
-  const opts = useOptions(["shift_type"]);
+  const opts = useOptions(["shift_type", "leave_type"]);
   const defs = useMemo(() => new Map((opts.shift_type ?? []).map((o) => [o.value, shiftDef(o)])), [opts.shift_type]);
   const [ym, setYm] = useState(currentMonth);
   const dates = useMemo(() => monthDates(ym), [ym]);
@@ -30,6 +31,11 @@ export default function MyShiftsPage() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [published, setPublished] = useState(false);
   const [ecom, setEcom] = useState<Map<string, string>>(new Map()); // งาน ECOM ที่หัวหน้ามอบหมาย
+  const [leaves, setLeaves] = useState<Map<string, DayLeave>>(new Map()); // ใบลาที่อนุมัติแล้ว (ให้ตรงกับตารางผลัดของหัวหน้า)
+  const leaveLabels = useMemo(
+    () => new Map((demo ? demo.PREVIEW_LEAVE_TYPES : (opts.leave_type ?? [])).map((o) => [o.value, o.label])),
+    [demo, opts.leave_type],
+  );
   const [day, setDay] = useState(todayIso);
   const [err, setErr] = useState("");
 
@@ -43,6 +49,7 @@ export default function MyShiftsPage() {
       setHolidays(demo.PREVIEW_HOLIDAYS.filter((h) => h.holiday_date >= from && h.holiday_date < to));
       setPublished(true);
       setEcom(new Map(demo.previewEcom(dates).filter((x) => x.user_id === "preview-me").map((x) => [x.work_date, x.task])));
+      setLeaves(leaveDayMap(demo.previewShiftLeaves(dates).filter((l) => l.user_id === "preview-me").map((l) => ({ ...l, user_id: me.id })), dates));
       return;
     }
     try {
@@ -54,6 +61,24 @@ export default function MyShiftsPage() {
         ecomOf(viewAs, me.id, from, dates[dates.length - 1]),
       ]);
       setEcom(ec);
+      // ใบลาของฉันที่อนุมัติแล้ว: โหลดแยก ถ้าโหลดไม่ได้ ตารางกะยังใช้ได้
+      try {
+        const lv = await fetchAll<LeaveSpan>((f, tt) =>
+          sb()
+            .from("leave_requests")
+            .select("user_id, leave_type, start_date, end_date, period, status")
+            .eq("user_id", me.id)
+            .in("status", ["approved", "cancel_requested"])
+            .lte("start_date", dates[dates.length - 1])
+            .gte("end_date", from)
+            .order("start_date")
+            .order("id")
+            .range(f, tt),
+        );
+        setLeaves(leaveDayMap(lv, dates));
+      } catch {
+        setLeaves(new Map());
+      }
       // มุมมองพนักงาน: เดือนที่ยังไม่ประกาศ เจ้าตัวไม่เห็น จึงไม่แสดงเหมือนกัน
       setRows(viewAs && me.role === "employee" && st.data !== true ? [] : team);
       setHolidays((hol.data ?? []) as Holiday[]);
@@ -72,7 +97,12 @@ export default function MyShiftsPage() {
   const mine = useMemo(() => new Map((rows ?? []).filter((r) => r.user_id === me.id).map((r) => [r.work_date, r])), [rows, me.id]);
   const holidayMap = useMemo(() => new Map(holidays.map((h) => [h.holiday_date, h.name])), [holidays]);
   const selected = dates.includes(day) ? day : dates[0];
-  const workDays = [...mine.values()].filter((r) => defs.get(r.shift_code)?.working).length;
+  // วันลาของฉัน: กติกาเดียวกับตารางผลัด (มีกะทำงาน = ลา · OFF/วันหยุดกลางใบลา = ไม่นับ)
+  const leaveOf = useCallback(
+    (d: string) => { const r = mine.get(d); return leaveOnDay(leaves, me.id, d, r && { ...r, is_volunteer: false }, r ? defs.get(r.shift_code) : undefined, holidayMap.has(d)); },
+    [leaves, mine, me.id, defs, holidayMap],
+  );
+  const workDays = [...mine.values()].filter((r) => defs.get(r.shift_code)?.working && leaveOf(r.work_date)?.period !== "full").length;
   const lead = weekday(dates[0]); // ช่องว่างก่อนวันที่ 1 (ปฏิทินเริ่มวันอาทิตย์)
   const today = todayIso();
 
@@ -117,18 +147,26 @@ export default function MyShiftsPage() {
                 const otDay = otDayKind(r, def, !!hol); // มาทำงานวันหยุด (ได้ OT): เขียวสว่าง ตัวแดง
                 const task = def?.working ? ecom.get(d) : undefined; // งาน ECOM: ฟ้าตัวแดง · OT = เขียวตัวน้ำเงิน
                 const color = task ? ecomColor(otDay) : otDay ? OT_DAY_COLOR[otDay] : { bg: def?.bg ?? "#94a3b8", text: def?.text ?? "#fff" };
+                const lv = leaveOf(d);
+                const lvLabel = lv ? leaveLabels.get(lv.type) : undefined;
                 return (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setDay(d)}
                     aria-pressed={d === selected}
-                    aria-label={`${fmt.day(d)} ${r ? shiftTimeText(def) || def?.label || r.shift_code : t("ms.noShift")}${hol ? ` ${hol}` : ""}${task ? ` ${ecomTextKey(task) ? t(ecomTextKey(task)!) : task}` : ""}`}
-                    className={`relative flex ${task ? "min-h-[74px]" : "min-h-14"} flex-col items-center justify-center rounded-[10px] text-[12px] transition ${d === selected ? "ring-[3px] ring-brand ring-offset-1" : ""} ${hol && !r ? "bg-[#ede4fe]" : !r ? "bg-paper" : ""}`}
-                    style={r ? { background: color.bg, color: color.text } : undefined}
+                    aria-label={`${fmt.day(d)} ${lv ? `${t("lv.of", { type: lvLabel ?? lv.type })} ${t(`period.${lv.period}`)}` : r ? shiftTimeText(def) || def?.label || r.shift_code : t("ms.noShift")}${hol ? ` ${hol}` : ""}${task && !lv ? ` ${ecomTextKey(task) ? t(ecomTextKey(task)!) : task}` : ""}`}
+                    className={`relative flex ${task && !lv ? "min-h-[74px]" : "min-h-14"} flex-col items-center justify-center rounded-[10px] text-[12px] transition ${d === selected ? "ring-[3px] ring-brand ring-offset-1" : ""} ${lv ? "" : hol && !r ? "bg-[#ede4fe]" : !r ? "bg-paper" : ""}`}
+                    style={lv ? { background: "#fff", color: "#000", boxShadow: "inset 0 0 0 2px #000" } : r ? { background: color.bg, color: color.text } : undefined}
                   >
-                    <span className={`num text-[15px] leading-none font-bold ${!r && hol ? "text-[#7c3aed]" : ""}`}>{Number(d.slice(8))}</span>
-                    {r && def?.working && def.start !== null && def.end !== null ? (
+                    <span className={`num text-[15px] leading-none font-bold ${!r && hol && !lv ? "text-[#7c3aed]" : ""}`}>{Number(d.slice(8))}</span>
+                    {lv ? (
+                      <>
+                        {/* วันลา (อนุมัติแล้ว): พื้นขาว ตัวดำ กรอบดำ เหมือนตารางผลัดของหัวหน้า */}
+                        <span className="mt-0.5 text-[11px] leading-tight font-bold">{lv.period === "full" ? t("status.leave") : t("status.leave_half")}</span>
+                        <span className="max-w-full truncate px-0.5 text-[11px] leading-tight font-semibold">{leaveCellText(lv.type, lvLabel, lv.period).main}</span>
+                      </>
+                    ) : r && def?.working && def.start !== null && def.end !== null ? (
                       <>
                         <span className="num mt-0.5 text-[11px] leading-tight font-semibold">{fmtMinutes(def.start)}</span>
                         <span className="num text-[11px] leading-tight opacity-90">{fmtMinutes(def.end)}</span>
@@ -143,7 +181,7 @@ export default function MyShiftsPage() {
               })}
             </div>
           </Card>
-          <DayDetail day={selected} rows={rows} meId={me.id} defs={defs} holiday={holidayMap.get(selected)} task={ecom.get(selected)} t={t} fmt={fmt} />
+          <DayDetail day={selected} rows={rows} meId={me.id} defs={defs} holiday={holidayMap.get(selected)} task={ecom.get(selected)} leave={leaveOf(selected)} leaveLabels={leaveLabels} t={t} fmt={fmt} />
         </>
       )}
     </AppShell>
@@ -151,13 +189,21 @@ export default function MyShiftsPage() {
 }
 
 // รายละเอียดวันที่เลือก: เฉพาะกะของฉัน (ไม่แสดงเพื่อนร่วมคลัง)
-function DayDetail({ day, rows, meId, defs, holiday, task, t, fmt }: { task?: string; day: string; rows: TeamRow[]; meId: string; defs: Map<string, ShiftDef>; holiday?: string; t: T; fmt: Fmt }) {
+function DayDetail({ day, rows, meId, defs, holiday, task, leave, leaveLabels, t, fmt }: { task?: string; leave: DayLeave | null; leaveLabels: Map<string, string>; day: string; rows: TeamRow[]; meId: string; defs: Map<string, ShiftDef>; holiday?: string; t: T; fmt: Fmt }) {
   const mine = rows.find((r) => r.work_date === day && r.user_id === meId);
 
   return (
     <div>
       <Card className="mb-3">
         <p className="text-[15px] text-muted">{fmt.date(day)}{holiday ? ` · ${holiday}` : ""}</p>
+        {leave && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[10px] bg-white px-3 py-2 shadow-[inset_0_0_0_2px_#000]">
+            <span className="text-[17px] font-bold text-black">
+              {t("lv.of", { type: leaveLabels.get(leave.type) ?? leave.type })} · {t(`period.${leave.period}`)}
+            </span>
+            <Badge tone={leave.cancelling ? "amber" : "green"}>{leave.cancelling ? t("lvs.cancel_requested") : t("lvs.approved")}</Badge>
+          </div>
+        )}
         {mine ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <ShiftTimeChip big code={mine.shift_code} def={defs.get(mine.shift_code)} color={(() => {

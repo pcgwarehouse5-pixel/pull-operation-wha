@@ -249,7 +249,8 @@ export function previewShiftLeaves(dates: string[]) {
   return [
     { user_id: "p1", leave_type: "sick", start_date: at(2), end_date: at(2), period: "full" as const, status: "approved" },
     { user_id: "p2", leave_type: "vacation", start_date: at(4), end_date: at(8), period: "full" as const, status: "approved" },
-    { user_id: "preview-me", leave_type: "personal", start_date: at(11), end_date: at(11), period: "morning" as const, status: "approved" },
+    { user_id: "preview-me", leave_type: "personal", start_date: at(9), end_date: at(9), period: "morning" as const, status: "approved" },
+    { user_id: "preview-me", leave_type: "sick", start_date: at(15), end_date: at(15), period: "full" as const, status: "approved" },
     { user_id: "p2", leave_type: "sick", start_date: at(9), end_date: at(9), period: "full" as const, status: "pending" },
   ];
 }
