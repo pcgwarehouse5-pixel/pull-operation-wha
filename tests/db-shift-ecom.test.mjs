@@ -97,7 +97,8 @@ test("Pull: คนที่จองได้ทุกคลังเห็น�
   assert.deepEqual(await plan(U.exec, WH5), want);
   assert.deepEqual(await plan(U.sup5, WH5, "2099-12-04"), []);
   await assert.rejects(plan(U.emp5, WH5), /ไม่มีสิทธิ์/);
-  await assert.rejects(plan(U.admin32, WH5), /ไม่มีสิทธิ์/);
+  // ตั้งแต่ 0047: หัวหน้า/แอดมินคลังในหน่วยงานเดียวกันดูของอีกคลังได้ (ดูอย่างเดียว)
+  assert.deepEqual(await plan(U.admin32, WH5), want, "คลัง 32 ดูแผนของคลัง 5 ได้ (0047)");
   await assert.rejects(plan(null, WH5), /permission denied/);
   // หน้าร้าน: คลังที่ไม่ใช้ระบบดึงคน และแผนของคนหน้าร้านไม่ปนกับคลัง
   await db.exec(`

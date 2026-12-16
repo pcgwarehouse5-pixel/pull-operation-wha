@@ -21,7 +21,8 @@ type Kind = "number" | "quota" | "types" | "rates" | "steps" | "dilrules" | "dat
 type FieldDef = { k: string; label: string; max: number; codes?: boolean; tag?: string };
 type Opt = { value: string; label: string };
 type Meta = { key: string; label: string; unit?: string; hint: string; kind: Kind; min?: number; max?: number; source?: "leave" | "employment" | "position" | "warehouse"; group: string; fields?: FieldDef[] };
-type Rates = Record<string, { workday?: number; holiday_normal?: number; holiday_ot?: number }>;
+// holiday_normal = ชั่วโมงปกติวันหยุดประจำสัปดาห์ (OFF) · holiday_normal_hol = วันนักขัตฤกษ์ (ว่าง = ใช้ holiday_normal) · 0050
+type Rates = Record<string, { workday?: number; holiday_normal?: number; holiday_normal_hol?: number; holiday_ot?: number }>;
 type DilRules = { absent?: boolean; late?: boolean; no_punch?: boolean; leave_types?: string[] };
 
 const LAW = "ตรวจกับ พ.ร.บ.คุ้มครองแรงงานฉบับล่าสุด (กรมสวัสดิการและคุ้มครองแรงงาน) ก่อนใช้";
@@ -132,7 +133,7 @@ export function RulesManager() {
       return setRows([
         { key: "attendance.late_grace_minutes", effective_from: "2000-01-01", value: 0, note: null, created_at: "" },
         { key: "leave.quota", effective_from: "2000-01-01", value: { sick: 30, personal: 6, vacation: 6 }, note: null, created_at: "" },
-        { key: "ot.rates", effective_from: "2000-01-01", value: { default: { workday: 1.5, holiday_normal: 1, holiday_ot: 3 }, daily_worker: { workday: 1.5, holiday_normal: 2, holiday_ot: 3 } }, note: null, created_at: "" },
+        { key: "ot.rates", effective_from: "2000-01-01", value: { default: { workday: 1.5, holiday_normal: 1, holiday_ot: 3 }, daily_worker: { workday: 1.5, holiday_normal: 2, holiday_normal_hol: 1, holiday_ot: 3 } }, note: null, created_at: "" },
         { key: "ot.min_minutes", effective_from: "2000-01-01", value: 60, note: null, created_at: "" },
         { key: "diligence.steps", effective_from: "2000-01-01", value: [300, 400, 500], note: null, created_at: "" },
         { key: "diligence.rules", effective_from: "2000-01-01", value: { absent: true, late: true, no_punch: true, leave_types: ["sick", "personal"] }, note: null, created_at: "" },
@@ -171,7 +172,7 @@ export function RulesManager() {
         return (v as number[]).map((n) => n.toLocaleString("th-TH")).join(" → ") + " บาท";
       case "rates":
         return Object.entries(v as Rates)
-          .map(([k, r]) => `${labelIn(list, k)}: วันทำงาน ${r.workday ?? "-"} / ทำงานวันหยุด ${r.holiday_normal ?? "-"} / OT วันหยุด ${r.holiday_ot ?? "-"}`)
+          .map(([k, r]) => `${labelIn(list, k)}: วันทำงาน ${r.workday ?? "-"} / ทำงานวันหยุด ${r.holiday_normal ?? "-"}${r.holiday_normal_hol !== undefined ? ` (นักขัตฤกษ์ ${r.holiday_normal_hol})` : ""} / OT วันหยุด ${r.holiday_ot ?? "-"}`)
           .join(" · ");
       case "permin": {
         if (typeof v === "number") return `${v} นาที (ทุกประเภท)`;
@@ -284,7 +285,7 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
     return Object.fromEntries(
       ["default", ...options.map((o) => o.value)].map((k) => [
         k,
-        { workday: String(cur?.[k]?.workday ?? ""), holiday_normal: String(cur?.[k]?.holiday_normal ?? ""), holiday_ot: String(cur?.[k]?.holiday_ot ?? "") },
+        { workday: String(cur?.[k]?.workday ?? ""), holiday_normal: String(cur?.[k]?.holiday_normal ?? ""), holiday_normal_hol: String(cur?.[k]?.holiday_normal_hol ?? ""), holiday_ot: String(cur?.[k]?.holiday_ot ?? "") },
       ]),
     );
   });
@@ -336,7 +337,7 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
         for (const [k, r] of Object.entries(rates)) {
           const vals = Object.entries(r).filter(([, v]) => v.trim() !== "");
           if (!vals.length) continue;
-          if (k === "default" && vals.length < 3) return "ค่าเริ่มต้นต้องใส่ครบ 3 อัตรา";
+          if (k === "default" && ["workday", "holiday_normal", "holiday_ot"].some((f) => !r[f]?.trim())) return "ค่าเริ่มต้นต้องใส่ OT วันทำงาน / ทำงานวันหยุด / OT วันหยุด ให้ครบ";
           const o: Record<string, number> = {};
           for (const [f, v] of vals) {
             const n = Number(v);
@@ -442,11 +443,12 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
             {Object.keys(rates).map((k) => (
               <div key={k} className="rounded-xl p-3 ring-1 ring-line">
                 <p className="mb-2 font-semibold">{k === "default" ? "ค่าเริ่มต้น (ทุกประเภทที่ไม่ได้ตั้งเฉพาะ)" : (options.find((o) => o.value === k)?.label ?? k)}</p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4">
                   {(
                     [
                       ["workday", "OT วันทำงาน"],
-                      ["holiday_normal", "ทำงานวันหยุด"],
+                      ["holiday_normal", "วันหยุดประจำสัปดาห์"],
+                      ["holiday_normal_hol", "วันนักขัตฤกษ์"],
                       ["holiday_ot", "OT วันหยุด"],
                     ] as const
                   ).map(([f, l]) => (
@@ -460,7 +462,7 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
                         max={10}
                         className={`${inputCls} !min-h-10`}
                         value={rates[k][f]}
-                        placeholder={k === "default" ? "" : "ใช้ค่าเริ่มต้น"}
+                        placeholder={f === "holiday_normal_hol" ? "เท่าวันหยุด" : k === "default" ? "" : "ใช้ค่าเริ่มต้น"}
                         onChange={(e) => setRates({ ...rates, [k]: { ...rates[k], [f]: e.target.value } })}
                       />
                     </label>

@@ -71,7 +71,31 @@ test("OT วันหยุด: ชั่วโมงปกติคิดอั
   const m = Object.fromEntries(r.map((x) => [`${x.user_id === U.emp5 ? "e" : "s"}${x.d.slice(8)}`, [x.day_type, x.nh, x.nr, x.oh, x.orr]]));
   assert.deepEqual(m.e06, ["OFF", 8, 1, 2.5, 3]);
   assert.deepEqual(m.e05, ["HOL", 8, 1, 0, null]);
-  assert.deepEqual(m.s06, ["HOL", 4, 2, 0, null], "คนงานรายวันทำงานวันหยุด 2 เท่า");
+  assert.deepEqual(m.s06, ["HOL", 4, 1, 0, null], "คนงานรายวันทำงานวันนักขัตฤกษ์ ตั้งแต่ 1 ธ.ค. 2569 = 1 เท่า (0050)");
+});
+
+test("OT วันหยุด คนงานรายวัน (0050): นักขัตฤกษ์ 8 ชม.แรก 1 แรง · วันหยุดประจำสัปดาห์ 2 แรง · ก่อน 1 ธ.ค. 2569 เหมือนเดิม · ประเภทอื่นไม่เปลี่ยน", async () => {
+  const db = await base();
+  // คนงานรายวัน (sup5)
+  await shift(db, U.sup5, "2026-12-07", "OFF");
+  await day(db, U.sup5, "2026-12-07", "2026-12-07 08:00+07", "2026-12-07 19:00+07"); // 660-60 = 600 → ปกติ 8 + เกิน 2
+  await shift(db, U.sup5, "2026-12-10", "HOL");
+  await day(db, U.sup5, "2026-12-10", "2026-12-10 08:00+07", "2026-12-10 19:00+07");
+  await shift(db, U.sup5, "2026-11-20", "HOL"); // ก่อนวันเริ่มใช้ = อัตราเดิม 2 เท่า
+  await day(db, U.sup5, "2026-11-20", "2026-11-20 08:00+07", "2026-11-20 17:00+07");
+  // รายเดือน (emp5): นักขัตฤกษ์ยัง 1 เท่าเหมือนเดิม
+  await shift(db, U.emp5, "2026-12-10", "HOL");
+  await day(db, U.emp5, "2026-12-10", "2026-12-10 08:00+07", "2026-12-10 17:00+07");
+  const r = await ot(db, [U.emp5, U.sup5], "2026-11-20", "2026-12-10");
+  const m = Object.fromEntries(r.map((x) => [`${x.user_id === U.emp5 ? "e" : "s"}${x.d.slice(5)}`, [x.day_type, x.nh, x.nr, x.oh, x.orr]]));
+  assert.deepEqual(m["s12-07"], ["OFF", 8, 2, 2, 3], "วันหยุดประจำสัปดาห์: 8 ชม.แรก 2 เท่า · เกิน 8 ชม. 3 เท่า");
+  assert.deepEqual(m["s12-10"], ["HOL", 8, 1, 2, 3], "วันนักขัตฤกษ์: 8 ชม.แรก 1 เท่า · เกิน 8 ชม. 3 เท่า");
+  assert.deepEqual(m["s11-20"], ["HOL", 8, 2, 0, null], "ก่อน 1 ธ.ค. 2569 ใช้อัตราเดิม");
+  assert.deepEqual(m["e12-10"], ["HOL", 8, 1, 0, null], "ประเภทอื่นไม่เปลี่ยน");
+  // ตั้งค่าที่หน้าเว็บ: ลบ holiday_normal_hol ออก = กลับไปใช้ holiday_normal เดิม
+  await db.exec(`update public.app_settings set value = value #- '{daily_worker,holiday_normal_hol}' where key = 'ot.rates' and effective_from = '2026-12-01'`);
+  const r2 = await ot(db, [U.sup5], "2026-12-10", "2026-12-10");
+  assert.equal(r2[0].nr, 2);
 });
 
 test("OT: ไม่คิดให้คนที่ปิดคำนวณ OT และเวรอาสา", async () => {
