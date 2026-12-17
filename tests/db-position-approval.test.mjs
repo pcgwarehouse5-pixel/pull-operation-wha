@@ -138,3 +138,32 @@ test("ตั้งค่าว่างในหน้าตั้งค่า =
   assert.equal((await q1(db, `select public.pos_level($1) as lv`, [id("gm")])).lv, 0);
   assert.equal(await can(db, id("mgr"), id("gm")), true);
 });
+
+test("ผู้อนุมัติขั้นต่ำรายคน (0051): แอดมินหน้าร้านให้ผู้จัดการทั่วไปอนุมัติ · คนอื่นเหมือนเดิม · แอดมินไม่ได้สิทธิ์อนุมัติเพิ่ม", async () => {
+  const db = await shop();
+  const setMin = (v) => db.query(`update public.app_settings set value = $1 where key = 'approval.person_min_level'`, [JSON.stringify(v)]);
+  await setMin({ SHOP5: { AD1: "2" } });
+  for (const k of ["dep", "mgr"]) assert.equal(await can(db, id(k), id("admin")), false, `${k} อนุมัติแอดมินไม่ได้แล้ว`);
+  assert.equal(await can(db, id("gm"), id("admin")), true);
+  assert.equal(await can(db, U.super, id("admin")), true, "ผู้ดูแลระบบสูงสุดยังอนุมัติได้");
+  assert.equal(await can(db, id("dep"), id("emp")), true, "พนักงานคนอื่นยังให้ระดับ 1 อนุมัติ");
+  assert.equal(await can(db, id("admin"), id("emp")), false, "แอดมินยังอนุมัติใครไม่ได้");
+
+  const a = await submit(db, id("admin"), "2026-12-29");
+  assert.deepEqual(await notified(db, a), [id("gm")], "แจ้งเตือนไปที่ผู้จัดการทั่วไปเท่านั้น");
+  await assert.rejects(decide(db, id("dep"), a), /ไม่มีสิทธิ์/);
+  assert.equal(await decide(db, id("gm"), a), "approved");
+  const e = await submit(db, id("emp"), "2026-12-29");
+  assert.deepEqual(await notified(db, e), [id("mgr"), id("dep")].sort());
+
+  // ค่าต่ำกว่าระดับถัดไป / ไม่ใช่ตัวเลข / ว่าง = ใช้กติกาเดิม
+  for (const v of [{ SHOP5: { AD1: "0" } }, { SHOP5: { AD1: "x" } }, {}]) {
+    await setMin(v);
+    assert.equal(await can(db, id("dep"), id("admin")), true, JSON.stringify(v));
+  }
+  // ไม่มีใครถึงขั้นต่ำในหน่วยงาน → ผู้ดูแลระบบสูงสุด
+  await setMin({ SHOP5: { AD1: "9" } });
+  const b = await submit(db, id("admin"), "2026-12-30");
+  assert.deepEqual(await notified(db, b), [U.super]);
+  assert.equal(await can(db, id("gm"), id("admin")), false);
+});
