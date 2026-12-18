@@ -23,6 +23,8 @@ import {
   THAI_DAYS_SHORT, VIEW_SPANS, addDays, addMonths, cellOf, currentMonth, keepSameMap, keepSameRows, keepSameSet, mergeGrid, monthDates, monthsIn, shiftDef, shiftForUnit, shiftTimeText, spanDates, splitByMonth, stage,
   thaiMonthLabel, thaiMonthShort, keyOf, toRows, todayIso, weekday, type Cell, type Change, type Grid, type ShiftDef, type ViewSpan,
 } from "@/lib/shifts";
+import { CheckFilter } from "@/components/CheckFilter";
+import { isFiltering, passes, type CheckSel } from "@/lib/check-filter";
 
 type Row = { user_id: string; work_date: string; shift_code: string; holiday_work: Cell["holiday_work"]; is_volunteer: boolean };
 type Status = { status: "draft" | "published"; published_at: string | null };
@@ -71,7 +73,7 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [view, setView] = useState<"month" | "day">("month");
   const [day, setDay] = useState(() => todayIso());
-  const [pos, setPos] = useState("");
+  const [pos, setPos] = useState<CheckSel>(null); // ตำแหน่งที่ติ๊ก · null = ทั้งหมด
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(false);
   const [brush, setBrush] = useState<Brush | null>(null);
@@ -429,9 +431,9 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     return roster.filter(
-      (e) => (!pos || e.position === pos) && (!t || `${e.employee_code} ${e.first_name_th} ${e.last_name_th ?? ""} ${e.nickname ?? ""}`.toLowerCase().includes(t)),
+      (e) => passes(pos, e.position, positions) && (!t || `${e.employee_code} ${e.first_name_th} ${e.last_name_th ?? ""} ${e.nickname ?? ""}`.toLowerCase().includes(t)),
     );
-  }, [roster, pos, q]);
+  }, [roster, pos, q, positions]);
 
   // สรุปคนขาด: นับตรงกับช่องสีดำในตาราง ตามตำแหน่ง/คำค้นที่เลือกอยู่
   const absentPeople = useMemo(
@@ -726,12 +728,7 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
                 </button>
               ))}
             </div>
-            <select className={`${inputCls} !min-h-11 !w-auto`} value={pos} onChange={(e) => setPos(e.target.value)} aria-label="ตำแหน่ง">
-              <option value="">ทุกตำแหน่ง</option>
-              {positions.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
+            <CheckFilter label="ตำแหน่ง" options={positions} value={pos} onChange={setPos} allText="ทุกตำแหน่ง" unit="ตำแหน่ง" />
             <input className={`${inputCls} !min-h-11 !w-40 flex-1 sm:!flex-none`} placeholder="ค้นหาชื่อ/รหัส" value={q} onChange={(e) => setQ(e.target.value)} aria-label="ค้นหา" />
             {canEdit && (
             <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
@@ -947,7 +944,7 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
               people={absentPeople}
               rangeText={rangeText}
               sinceText={liveDate ? `${shortDay(liveDate)} ${Number(liveDate.slice(0, 4)) + 543}` : null}
-              filtered={!!pos || !!q.trim()}
+              filtered={isFiltering(pos, positions) || !!q.trim()}
               leaveLabels={leaveLabels}
               onClose={() => setAbsentOpen(false)}
             />
