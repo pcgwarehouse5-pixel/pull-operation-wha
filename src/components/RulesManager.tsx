@@ -138,7 +138,7 @@ export function RulesManager() {
       return setRows([
         { key: "attendance.late_grace_minutes", effective_from: "2000-01-01", value: 0, note: null, created_at: "" },
         { key: "leave.quota", effective_from: "2000-01-01", value: { sick: 30, personal: 6, vacation: 6 }, note: null, created_at: "" },
-        { key: "ot.rates", effective_from: "2000-01-01", value: { default: { workday: 1.5, holiday_normal: 1, holiday_ot: 3 }, daily_worker: { workday: 1.5, holiday_normal: 2, holiday_normal_hol: 1, holiday_ot: 3 } }, note: null, created_at: "" },
+        { key: "ot.rates", effective_from: "2000-01-01", value: { default: { workday: 1.5, holiday_normal: 1, holiday_ot: 3 }, daily_worker: { workday: 1.5, holiday_normal: 2, holiday_normal_hol: 1, holiday_ot: 3 }, mou: { workday: 1.5, holiday_normal: 2, holiday_normal_hol: 1, holiday_ot: 3 } }, note: null, created_at: "" },
         { key: "ot.min_minutes", effective_from: "2000-01-01", value: 60, note: null, created_at: "" },
         { key: "diligence.steps", effective_from: "2000-01-01", value: [300, 400, 500], note: null, created_at: "" },
         { key: "diligence.rules", effective_from: "2000-01-01", value: { absent: true, late: true, no_punch: true, leave_types: ["sick", "personal"] }, note: null, created_at: "" },

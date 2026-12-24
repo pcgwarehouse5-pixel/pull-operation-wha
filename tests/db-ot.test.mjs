@@ -98,6 +98,20 @@ test("OT วันหยุด คนงานรายวัน (0050): นั�
   assert.equal(r2[0].nr, 2);
 });
 
+test("OT วันหยุด คนงาน MOU (0055): วันหยุดประจำสัปดาห์ 8 ชม.แรก 2 แรง · นักขัตฤกษ์ 1 แรง · วันทำงาน/เกิน 8 ชม. เท่าเดิม · ก่อน 1 ธ.ค. 2569 เหมือนเดิม", async () => {
+  const db = await base();
+  await db.exec(`update public.profiles set employment_type = 'mou' where id = '${U.sup5}'`);
+  for (const [d, code] of [["2026-12-07", "OFF"], ["2026-12-10", "HOL"], ["2026-12-14", "STD1"], ["2026-11-22", "OFF"]]) {
+    await shift(db, U.sup5, d, code);
+    await day(db, U.sup5, d, `${d} 08:00+07`, `${d} 19:00+07`);
+  }
+  const m = Object.fromEntries((await ot(db, [U.sup5], "2026-11-20", "2026-12-14")).map((x) => [x.d.slice(5), [x.day_type, x.nh, x.nr, x.oh, x.orr]]));
+  assert.deepEqual(m["12-07"], ["OFF", 8, 2, 2, 3]);
+  assert.deepEqual(m["12-10"], ["HOL", 8, 1, 2, 3]);
+  assert.deepEqual(m["12-14"].slice(3), [2, 1.5], "OT วันทำงานเท่าเดิม");
+  assert.deepEqual(m["11-22"], ["OFF", 8, 1, 2, 3], "ก่อน 1 ธ.ค. 2569 ใช้อัตราเดิม");
+});
+
 test("OT: ไม่คิดให้คนที่ปิดคำนวณ OT และเวรอาสา", async () => {
   const db = await base();
   await shift(db, U.emp5, "2026-12-02", "STD1", null, true);
