@@ -17,18 +17,22 @@ import { useOptions } from "@/lib/useOptions";
 import { todayIso } from "@/lib/shifts";
 import { useWhModule } from "@/lib/useUnitModule";
 import type { BreakRule } from "@/lib/ot-times";
-import { EMPTY_WH, KIND_NAME, TS_KINDS, buildDays, formOfPerson, halfFormHead, halfDays, isHalfKind, isThaiLayout, monthDays, parseForm, parsePeopleForms, personName, ratesFor, settingAt, unmappedMouRates, type TimesheetForm, type TsAtt, type TsDay, type TsKind, type TsOt, type WhTexts } from "@/lib/timesheet";
+import { EMPTY_WH, KIND_NAME, TS_KINDS, buildDays, needsSign, formOfPerson, halfFormHead, halfDays, isHalfKind, isThaiLayout, monthDays, parseForm, parsePeopleForms, personName, ratesFor, settingAt, unmappedMouRates, type TimesheetForm, type TsAtt, type TsDay, type TsKind, type TsOt, type WhTexts } from "@/lib/timesheet";
 import { filterOptions, kindCounts, kindFor, matchPosition, type Member } from "@/lib/timesheet-filter";
+import type { Signature } from "@/lib/signature";
 import { MouForm, ThaiForm, type TsPerson } from "./TimesheetForms";
 
 const sarabun = Sarabun({ subsets: ["thai", "latin"], weight: ["400", "700"], variable: "--font-ts", display: "swap" });
 
 type Att = TsAtt & { employee_code: string; first_name_th: string; last_name_th: string | null; position: string | null };
-type Data = { att: Att[]; ot: TsOt[]; people: TsPerson[]; form: TimesheetForm; forms: Map<string, Kind>; rates: unknown; brk: BreakRule };
+type Data = { att: Att[]; ot: TsOt[]; people: TsPerson[]; form: TimesheetForm; forms: Map<string, Kind>; rates: unknown; brk: BreakRule; signs: Map<string, Signature> };
 type Kind = TsKind;
 
 const ATT_COLS = "user_id,work_date,shift_code,shift_start,shift_end,first_in,last_out,leave_type,leave_period,status,late_min,employee_code,first_name_th,last_name_th,position";
 const OT_COLS = "user_id,work_date,day_type,normal_hours,normal_rate,ot_hours,ot_rate,approval";
+
+type SignRow = Signature & { user_id: string };
+const signMap = (rows: SignRow[]) => new Map<string, Signature>(rows.map((r) => [r.user_id, r]));
 
 /** โหลดข้อมูลทั้งเดือนของคลัง (คอมโพเนนต์นี้ถูกสร้างใหม่ทุกครั้งที่เปลี่ยนคลัง/เดือน ผ่าน key) */
 export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string; ym: string }) {
@@ -53,10 +57,11 @@ export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string
           forms: parsePeopleForms(demo.PREVIEW_TIMESHEET_PEOPLE_FORMS),
           rates: { default: { workday: 1.5, holiday_normal: 1, holiday_ot: 3 } },
           brk: { minutes: 60, after: 480 },
+          signs: signMap(demo.PREVIEW_SIGNATURES),
         };
       }
       const otTo = last < today ? last : today;
-      const [att, ot, people, sets] = await Promise.all([
+      const [att, ot, people, sets, signs] = await Promise.all([
         fetchAll<Att>((f, t) => sb().rpc("warehouse_attendance", { p_wh: wh, p_from: first, p_to: last }).select(ATT_COLS).order("user_id").order("work_date").range(f, t)),
         first <= today
           ? fetchAll<TsOt>((f, t) => sb().rpc("warehouse_ot", { p_wh: wh, p_from: first, p_to: otTo }).select(OT_COLS).order("user_id").order("work_date").range(f, t))
@@ -65,6 +70,7 @@ export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string
           sb().from("profiles").select("id,employee_code,title,first_name_th,last_name_th,position,salary_code,employment_type").eq("warehouse_id", wh).order("employee_code").range(f, t),
         ),
         sb().from("app_settings").select("key,effective_from,value").in("key", ["timesheet.form", "timesheet.people", "ot.rates", "ot.break_minutes", "ot.break_after_minutes"]),
+        fetchAll<SignRow>((f, t) => sb().rpc("warehouse_signatures", { p_wh: wh }).order("user_id").range(f, t)),
       ]);
       if (sets.error) throw sets.error;
       const rows = (sets.data ?? []) as { key: string; effective_from: string; value: unknown }[];
@@ -79,6 +85,7 @@ export function TimesheetReport({ wh, whCode, ym }: { wh: string; whCode: string
           minutes: Number(settingAt(rows.filter((r) => r.key === "ot.break_minutes"), first) ?? 60),
           after: Number(settingAt(rows.filter((r) => r.key === "ot.break_after_minutes"), first) ?? 480),
         },
+        signs: signMap(signs),
       };
     })()
       .then((d) => live && setData(d))
@@ -228,14 +235,16 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
   const elsewhere = TS_KINDS.map((k) => ({ k, n: found.filter((p) => formOfPerson(p, data.forms) === k).length })).filter((x) => x.k !== kind && x.n > 0);
   const preview = list.find((x) => x.person.id === pv) ?? chosen[0] ?? list[0];
   const waiting = chosen.reduce((s, x) => s + x.rows.filter((r) => r.otWaiting).length, 0);
+  // คนที่มี OT ในรอบนี้แต่ยังไม่ได้เพิ่มลายเซ็นในแอป
+  const noSign = chosen.filter((x) => !data.signs.has(x.person.id) && x.rows.some(needsSign));
   const odd = !isThaiLayout(kind) ? [...new Set(chosen.flatMap((x) => unmappedMouRates(x.rows)))] : [];
   const noUl = isThaiLayout(kind) ? !whTexts.thai_ul : !halfFormHead(kind, whTexts).ul;
 
   const form = (x: { person: TsPerson; rows: TsDay[] }) =>
     !isThaiLayout(kind) ? (
-      <MouForm key={x.person.id} kind={kind} person={x.person} rows={x.rows} form={data.form} wh={whTexts} />
+      <MouForm key={x.person.id} kind={kind} person={x.person} rows={x.rows} form={data.form} wh={whTexts} sign={data.signs.get(x.person.id)} />
     ) : (
-      <ThaiForm key={x.person.id} person={x.person} rows={x.rows} ym={ym} form={data.form} wh={whTexts} rates={ratesFor(data.rates, x.person.employment_type)} />
+      <ThaiForm key={x.person.id} person={x.person} rows={x.rows} ym={ym} form={data.form} wh={whTexts} rates={ratesFor(data.rates, x.person.employment_type)} sign={data.signs.get(x.person.id)} />
     );
 
   // พิมพ์: ต่อใบทั้งหมดท้าย body แล้วซ่อนส่วนอื่นของแอประหว่างพิมพ์
@@ -267,6 +276,7 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
     <>
       <div className="mb-3 space-y-2">
         {waiting > 0 && <Alert tone="warning">มี OT ที่ยังไม่อนุมัติ {waiting} วัน ในคนที่เลือก · ชั่วโมงเหล่านี้จะไม่ขึ้นในใบ (อนุมัติก่อนที่หน้า OT แล้วค่อยพิมพ์)</Alert>}
+        {noSign.length > 0 && <Alert tone="warning">มี OT แต่ยังไม่เพิ่มลายเซ็นในแอป {noSign.length} คน: {noSign.slice(0, 5).map((x) => personName(x.person)).join(", ")}{noSign.length > 5 ? ` และอีก ${noSign.length - 5} คน` : ""} · ช่องลายเซ็นจะว่างให้เซ็นมือ</Alert>}
         {odd.length > 0 && <Alert tone="error">มีชั่วโมง OT อัตรา {odd.join(", ")} เท่า ซึ่ง{KIND_NAME[kind]}ไม่มีช่อง (มีแค่ 1 / 1.5 / 2 / 3) · ตรวจอัตรา OT ในหน้าตั้งค่าก่อนพิมพ์</Alert>}
         {noUl && <Alert tone="info">ยังไม่ได้ตั้งเลข UL ของคลังนี้สำหรับ{KIND_NAME[kind]} (ตั้งค่า → กฎและอัตรา → ใบลงเวลา) · ช่อง UL จะว่าง</Alert>}
       </div>
@@ -303,6 +313,7 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
                     {x.person.employee_code}
                     {x.person.position ? ` · ${x.person.position}` : ""}
                     {!x.scheduled ? " · ไม่มีกะในรอบนี้" : ""}
+                    {!data.signs.has(x.person.id) ? " · ยังไม่มีลายเซ็น" : ""}
                   </span>
                 </button>
               </li>

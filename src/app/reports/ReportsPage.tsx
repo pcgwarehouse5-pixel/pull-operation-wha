@@ -20,6 +20,8 @@ import { DAY_TYPE, fmtHours, otBuckets, rateLabel, ratesOf, type TeamOtRow } fro
 import { paidTimes, shiftWindowMin, type BreakRule } from "@/lib/ot-times";
 import { settingAt } from "@/lib/timesheet";
 import { useShiftDefs } from "@/lib/useShiftDefs";
+import { SignatureMark } from "@/components/signature/SignatureMark";
+import type { Signature } from "@/lib/signature";
 
 type Tab = "overview" | "ot" | "diligence" | "travel" | "leave" | "timesheet" | "leaveform" | "shiftplan";
 type Person = { user_id: string; employee_code: string; first_name_th: string; last_name_th: string | null; nickname: string | null; position: string | null; salary_code?: string | null };
@@ -149,14 +151,14 @@ function useRpc<T>(fn: string, args: Record<string, unknown>, demoRows: () => T[
   return { rows, err };
 }
 
-function Toolbar({ onCsv, prints, note }: { onCsv?: () => void; prints: { label: string; onClick: () => void }[]; note?: ReactNode }) {
+function Toolbar({ onCsv, prints, note }: { onCsv?: () => void; prints: { label: string; onClick: () => void; disabled?: boolean }[]; note?: ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
       {note && <span className="text-[14px] text-muted">{note}</span>}
       <span className="ml-auto" />
       {onCsv && <Button size="sm" variant="secondary" onClick={onCsv}>ส่งออก CSV</Button>}
       {prints.map((p) => (
-        <Button key={p.label} size="sm" variant="secondary" onClick={p.onClick}>{p.label}</Button>
+        <Button key={p.label} size="sm" variant="secondary" disabled={p.disabled} onClick={p.onClick}>{p.label}</Button>
       ))}
     </div>
   );
@@ -173,11 +175,12 @@ function PrintHead({ title, whName, period }: { title: string; whName: string; p
   );
 }
 
-function Signatures({ labels }: { labels: string[] }) {
+function Signatures({ labels, first }: { labels: string[]; /** ลายเซ็นของช่องแรก (พนักงาน) */ first?: ReactNode }) {
   return (
     <div className="mt-8 grid gap-6 text-center text-[12px]" style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }}>
-      {labels.map((l) => (
-        <div key={l}>
+      {labels.map((l, i) => (
+        <div key={l} className="flex flex-col justify-end">
+          {i === 0 && first}
           <p className="mb-1">ลงชื่อ ............................................</p>
           <p>(............................................)</p>
           <p className="mt-1 font-semibold">{l}</p>
@@ -271,6 +274,8 @@ function Mini({ label, value, tone = "" }: { label: string; value: ReactNode; to
 function OtReport({ wh, whName, range, period }: { wh: string; whName: string; range: Period; period: Period }) {
   const { demo } = useApp();
   const { rows, err } = useRpc<TeamOtRow>("warehouse_ot", { p_wh: wh, p_from: range.start, p_to: range.end }, () => (demo?.previewOt(range.start) ?? []) as TeamOtRow[]);
+  const { rows: signRows, err: signErr } = useRpc<Signature & { user_id: string }>("warehouse_signatures", { p_wh: wh }, () => demo?.PREVIEW_SIGNATURES ?? []);
+  const signs = signRows ?? [];
   const [mode, setMode] = useState<"table" | "forms">("table");
   const approved = (rows ?? []).filter((r) => r.approval === "approved");
   const pending = (rows ?? []).filter((r) => r.approval === "pending" || r.approval === "changed").length;
@@ -329,11 +334,12 @@ function OtReport({ wh, whName, range, period }: { wh: string; whName: string; r
           people.length
             ? [
                 { label: "พิมพ์สรุป", onClick: () => (setMode("table"), printNow()) },
-                { label: "พิมพ์ใบ OT รายคน (A4)", onClick: () => (setMode("forms"), printNow()) },
+                { label: "พิมพ์ใบ OT รายคน (A4)", onClick: () => (setMode("forms"), printNow()), disabled: !signRows },
               ]
             : []
         }
       />
+      {signErr && <div className="mb-3"><Alert tone="error">โหลดลายเซ็นพนักงานไม่สำเร็จ ช่องลายเซ็นในใบ OT จะว่าง ลองเปิดหน้านี้ใหม่ก่อนพิมพ์</Alert></div>}
       {err && <div className="mb-3"><Alert tone="error">{err}</Alert></div>}
       {!rows ? (
         <Loading />
@@ -394,6 +400,7 @@ function OtReport({ wh, whName, range, period }: { wh: string; whName: string; r
             <div className="hidden print:block">
               {people.map(({ p, days }) => {
                 const b = otBuckets(days);
+                const sign = signs.find((s) => s.user_id === p.user_id);
                 return (
                   <section key={p.user_id} className="print-page">
                     <p className="text-center text-[16px] font-bold">แบบสรุปการทำงานล่วงเวลา (OT)</p>
@@ -439,7 +446,7 @@ function OtReport({ wh, whName, range, period }: { wh: string; whName: string; r
                         </tr>
                       </tbody>
                     </table>
-                    <Signatures labels={["พนักงาน", "หัวหน้างาน", "ผู้อนุมัติ"]} />
+                    <Signatures labels={["พนักงาน", "หัวหน้างาน", "ผู้อนุมัติ"]} first={sign && <SignatureMark sig={sign} w={38} h={12} label={`ลายเซ็น ${fullName(p)}`} />} />
                   </section>
                 );
               })}

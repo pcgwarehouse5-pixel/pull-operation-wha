@@ -8,6 +8,7 @@ import { useApp } from "./AuthProvider";
 import { Icon } from "./Icon";
 import { NotificationBell } from "./NotificationBell";
 import { AnnouncementPopup } from "./announcements/AnnouncementPopup";
+import { SignaturePrompt } from "./signature/SignaturePrompt";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { LogoMark } from "./LogoMark";
 import { SheetGroups, SidebarGroups } from "./NavGroups";
@@ -235,6 +236,8 @@ export function AppShell({
 
       {/* ประชาสัมพันธ์: เด้งเมื่อเปิดแอป (ครั้งเดียวต่อการเปิด) */}
       <AnnouncementPopup />
+      {/* ยังไม่มีลายเซ็น: เตือนให้เพิ่ม (อยู่ใต้ประกาศ เห็นหลังปิดประกาศ) */}
+      <SignaturePrompt />
     </div>
   );
 }

@@ -26,6 +26,7 @@ const TABLE: Record<string, string> = {
   warehouses: "คลัง",
   user_warehouses: "คลังที่ดูแล",
   dropdown_options: "ตัวเลือกตั้งค่า",
+  employee_signatures: "ลายเซ็นพนักงาน",
 };
 
 const FIELD: Record<string, string> = {

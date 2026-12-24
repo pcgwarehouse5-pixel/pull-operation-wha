@@ -3,7 +3,9 @@
 //   ThaiForm = "แบบฟอร์มการบันทึกเวลาปฏิบัติงาน และ แบบขออนุมัติทำงานล่วงเวลา ทำงานวันหยุด และล่วงเวลาวันหยุด" (เต็มเดือน · บางคนตั้งให้พิมพ์รอบครึ่งเดือนได้)
 // ใช้ทั้งพรีวิวบนจอและตอนพิมพ์ (คลาส ts-* อยู่ใน globals.css)
 import type { CSSProperties, ReactNode } from "react";
-import { HIRED_DEFAULT, MOU_RATES, dmy, halfFormHead, hhmm, hrs, periodLabel, personName, rateText, totals, type TimesheetForm, type TsDay, type WhTexts } from "@/lib/timesheet";
+import { SignatureMark } from "@/components/signature/SignatureMark";
+import type { Signature } from "@/lib/signature";
+import { HIRED_DEFAULT, MOU_RATES, dmy, halfFormHead, hhmm, hrs, needsSign, periodLabel, personName, rateText, totals, type TimesheetForm, type TsDay, type WhTexts } from "@/lib/timesheet";
 
 export type TsPerson = {
   id: string;
@@ -45,7 +47,10 @@ function Blank({ w, children, dotted, bold, center = true, style }: { w: number;
 // ---------------------------------------------------------------- MOU / คนงานรายวัน
 const MOU_W = [20.8, 19.6, 21.7, 18.5, 9.8, 9.8, 9.8, 9.8, 18.5, 28.1, 29.6];
 
-export function MouForm({ person, rows, form, wh, kind = "mou" }: { person: TsPerson; rows: TsDay[]; form: TimesheetForm; wh: WhTexts; kind?: "mou" | "daily" }) {
+/** ลายเซ็นพนักงานในช่องของวันนั้น: เฉพาะวันที่มี OT อนุมัติแล้ว · ไม่มีลายเซ็นในระบบ = เว้นว่างไว้เซ็นมือ */
+const DaySign = ({ r, sign, name, w, h }: { r: TsDay; sign?: Signature; name: string; w: number; h: number }) => (sign && needsSign(r) ? <SignatureMark sig={sign} w={w} h={h} label={`ลายเซ็น ${name}`} /> : null);
+
+export function MouForm({ person, rows, form, wh, kind = "mou", sign }: { person: TsPerson; rows: TsDay[]; form: TimesheetForm; wh: WhTexts; kind?: "mou" | "daily"; sign?: Signature }) {
   const sum = totals(rows);
   const f = form[kind];
   const head = halfFormHead(kind, wh);
@@ -117,7 +122,7 @@ export function MouForm({ person, rows, form, wh, kind = "mou" }: { person: TsPe
               {MOU_RATES.map((k) => (
                 <td key={k}>{hrs(r.byRate.get(k))}</td>
               ))}
-              <td />
+              <td><DaySign r={r} sign={sign} name={personName(person)} w={17} h={6.7} /></td>
               <td />
               <td className="ts-remark">{r.remark}</td>
             </tr>
@@ -170,7 +175,7 @@ const THAI_W = [10.7, 11.1, 12, 11.1, 10.7, 60.8, 15.6, 16.7, 16, 14.9, 16.4];
 /** ความสูงแถวรายวัน: 30 วัน ≈ ฟอร์มตัวอย่าง (6.15 มม.) · 31 วันบีบเล็กน้อยให้พอดี 1 แผ่น · ครึ่งเดือนสูงเท่าฟอร์ม MOU */
 const rowH = (n: number) => (n <= 16 ? 7.3 : Math.min(6.2, 184.5 / Math.max(n, 1)));
 
-export function ThaiForm({ person, rows, ym, form, wh, rates }: { person: TsPerson; rows: TsDay[]; ym: string; form: TimesheetForm; wh: WhTexts; rates: { workday: number | null; holiday_normal: number | null; holiday_ot: number | null } }) {
+export function ThaiForm({ person, rows, ym, form, wh, rates, sign }: { sign?: Signature; person: TsPerson; rows: TsDay[]; ym: string; form: TimesheetForm; wh: WhTexts; rates: { workday: number | null; holiday_normal: number | null; holiday_ot: number | null } }) {
   const sum = totals(rows);
   const f = form.thai;
   const [y, m] = ym.split("-").map(Number);
@@ -240,7 +245,7 @@ export function ThaiForm({ person, rows, ym, form, wh, rates }: { person: TsPers
                 <td>{hhmm(r.otFrom)}</td>
                 <td>{hhmm(r.otTo)}</td>
                 <td className="ts-remark">{r.remark}</td>
-                <td />
+                <td><DaySign r={r} sign={sign} name={name} w={14} h={ROW - 0.6} /></td>
                 <td />
                 <td>{hrs(r.workdayOt)}</td>
                 <td>{hrs(r.holidayNormal)}</td>

@@ -218,6 +218,9 @@ export function buildDays(days: string[], att: TsAtt[], ot: TsOt[], today: strin
   });
 }
 
+/** วันที่ต้องมีลายเซ็นพนักงานในใบ = เฉพาะวันที่มีชั่วโมง OT ที่อนุมัติแล้วอยู่ในใบ */
+export const needsSign = (r: TsDay) => r.workdayOt + r.holidayNormal + r.holidayOt > 0;
+
 /** รวมชั่วโมงทั้งใบ */
 export function totals(rows: TsDay[]) {
   const byRate = new Map<number, number>();
