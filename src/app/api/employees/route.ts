@@ -35,6 +35,9 @@ export async function POST(req: Request) {
       if (!isManagerRole(caller.me.role as AppRole)) return json({ error: "เฉพาะผู้จัดการหรือผู้ดูแลระบบสูงสุดเท่านั้น" }, 403);
       const userId = String(body.user_id ?? "");
       if (userId === caller.me.id) return json({ error: "ลบบัญชีของตัวเองไม่ได้" }, 400);
+      // ตำแหน่งต้องต่ำกว่าผู้ลบ และอยู่ในหน่วยงานที่ดูแล (กฎเดียวกับรีเซ็ตรหัสผ่าน)
+      const { data: can } = await asUser.rpc("can_manage_user", { p_user: userId });
+      if (!can) return json({ error: "คุณไม่มีสิทธิ์ลบบัญชีนี้" }, 403);
       const { data: u, error: ue } = await caller.admin.auth.admin.getUserById(userId);
       if (ue || !u.user) return json({ error: "ไม่พบบัญชีนี้" }, 404);
       if (u.user.last_sign_in_at) return json({ error: "บัญชีนี้เคยเข้าใช้งานแล้ว ลบไม่ได้ ให้ใช้ \"ลาออก\" แทน" }, 400);

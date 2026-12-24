@@ -15,6 +15,7 @@ import { errText, sb } from "@/lib/supabase";
 import { addDays, todayIso } from "@/lib/shifts";
 import { NAV_GROUPS } from "@/lib/nav";
 import { compressImage } from "@/lib/image-compress";
+import { IMAGE_RULES, MAX_ORIGINAL_IMAGE } from "@/lib/upload-rules";
 import { ANN_BUCKET, groupAnnouncements, urlHost, validMenuPath, validUrl, type AnnouncementView, type LinkType } from "@/lib/announcements";
 
 type Form = {
@@ -77,7 +78,7 @@ export default function AnnouncementsPage() {
   function pickFile(f: File | undefined) {
     if (!form || !f) return;
     if (!f.type.startsWith("image/")) return setFormErr("เลือกได้เฉพาะไฟล์ภาพ (JPG, PNG, WebP)");
-    if (f.size > 15 * 1024 * 1024) return setFormErr("ภาพใหญ่เกิน 15 MB");
+    if (f.size > MAX_ORIGINAL_IMAGE) return setFormErr("ภาพใหญ่เกิน 15 MB");
     setFormErr("");
     setForm({ ...form, file: f, preview: URL.createObjectURL(f) });
   }
@@ -106,8 +107,7 @@ export default function AnnouncementsPage() {
         setRows((r) => [row, ...(r ?? []).filter((x) => x.id !== row.id)]);
       } else {
         if (form.file) {
-          const c = await compressImage(form.file);
-          if (c.blob.size > 3 * 1024 * 1024) throw new Error("ภาพหลังย่อยังใหญ่เกิน 3 MB ลองใช้ภาพที่เล็กลง");
+          const c = await compressImage(form.file, IMAGE_RULES.announcement);
           uploaded = `${crypto.randomUUID()}.${c.ext}`;
           const up = await sb().storage.from(ANN_BUCKET).upload(uploaded, c.blob, { contentType: c.ext === "webp" ? "image/webp" : "image/jpeg", upsert: false });
           if (up.error) throw up.error;

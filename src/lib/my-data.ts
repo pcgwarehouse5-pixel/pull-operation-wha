@@ -36,7 +36,24 @@ export async function ecomOf(as: ViewAs | null, userId: string, from: string, to
   return new Map(rows.filter((r) => !ok || ok.has(r.work_date.slice(0, 7))).map((r) => [r.work_date, r.task]));
 }
 
-export async function otOf(as: ViewAs | null, from: string, to: string): Promise<Res<OtRow>> {
+// OT ของฉันถูกขอทุกครั้งที่กลับมาหน้าหลัก: จำผลไว้ 60 วินาที (ลงเวลาแล้วล้างทันที) · อยู่ในหน่วยความจำ ปิด/ออกจากระบบแล้วหาย
+const OT_FRESH_MS = 60_000;
+const otMemo = new Map<string, { at: number; job: Promise<Res<OtRow>> }>();
+export const forgetMyOt = () => otMemo.clear();
+
+export function otOf(as: ViewAs | null, userId: string, from: string, to: string): Promise<Res<OtRow>> {
+  const key = `${as ? "as" : "me"}|${userId}|${from}|${to}`;
+  const hit = otMemo.get(key);
+  if (hit && Date.now() - hit.at < OT_FRESH_MS) return hit.job;
+  const job = fetchOt(as, from, to).then((r) => {
+    if (r.error) otMemo.delete(key); // ไม่จำผลที่ผิดพลาด
+    return r;
+  });
+  otMemo.set(key, { at: Date.now(), job });
+  return job;
+}
+
+async function fetchOt(as: ViewAs | null, from: string, to: string): Promise<Res<OtRow>> {
   if (!as) {
     const { data, error } = await sb().rpc("my_ot", { p_from: from, p_to: to });
     return { data: (data ?? null) as OtRow[] | null, error };

@@ -243,6 +243,26 @@ export function previewLeaveQueue(meId: string) {
   return previewLeaves(meId).filter((r) => PREVIEW_PEOPLE[r.user_id]).map((r) => ({ ...r, profiles: PREVIEW_PEOPLE[r.user_id] }));
 }
 
+// แท็บประวัติในหน้าอนุมัติใบลา (วันลาเทียบกับวันนี้)
+export function previewLeaveHistory(today: string) {
+  const at = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const mk = (id: string, user_id: string, leave_type: string, s: number, e: number, days: number, status: "approved" | "rejected" | "cancelled") => ({
+    id, user_id, leave_type, start_date: at(s), end_date: at(e), period: "full" as const, days, reason: "ตัวอย่าง", attachment_path: null, status,
+    steps_required: 1, steps_done: 1, over_quota: false, created_by: user_id, created_at: `${at(s - 5)}T07:00:00Z`, profiles: { ...PREVIEW_PEOPLE[user_id], warehouse_id: PREVIEW_WAREHOUSES[0].id },
+  });
+  const act = (id: string, request_id: string, action: "approve" | "cancel", note: string | null, d: number) => ({ id, request_id, step: action === "approve" ? 1 : 0, action, actor_name: "หัวหน้า ตัวอย่าง", actor_role: "supervisor", note, created_at: `${at(d)}T03:00:00Z` });
+  return {
+    rows: [
+      mk("h1", "p1", "vacation", 6, 8, 3, "approved"),
+      mk("h2", "p2", "personal", 0, 0, 1, "approved"),
+      mk("h3", "p1", "sick", -1, -1, 1, "approved"),
+      mk("h4", "p2", "vacation", -1, -1, 1, "cancelled"),
+      mk("h5", "p1", "personal", -20, -20, 1, "approved"),
+    ],
+    approvals: [act("a1", "h1", "approve", null, -4), act("a2", "h2", "approve", null, -3), act("a3", "h3", "approve", null, -1), act("a4", "h4", "approve", null, -4), act("a5", "h4", "cancel", "มาทำงานแทน (ตัวอย่าง)", -2), act("a6", "h5", "approve", null, -21)],
+  };
+}
+
 // ใบลาที่อนุมัติแล้ว (ตารางกะ): ป่วย 1 วัน · พักร้อนคร่อมวันหยุด · กิจครึ่งวันเช้า
 export function previewShiftLeaves(dates: string[]) {
   const at = (i: number) => dates[Math.min(i, dates.length - 1)];

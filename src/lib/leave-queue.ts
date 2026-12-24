@@ -27,3 +27,32 @@ export function leaveDue(start: string, end: string, today: string): LeaveDue {
   if (left === 1) return { kind: "tomorrow", text: "ลาพรุ่งนี้", level: "soon" };
   return { kind: left <= SOON_DAYS ? "soon" : "later", text: `อีก ${left} วัน`, level: left <= SOON_DAYS ? "soon" : "normal" };
 }
+
+// ---------- แท็บประวัติ: ค้นหา / ช่วงวันลา / ใครยกเลิก ----------
+
+/** ช่วงวันลาเริ่มต้นของแท็บประวัติ: เมื่อวาน–วันนี้ */
+export function defaultHistoryRange(today: string): { from: string; to: string } {
+  return { from: new Date(utc(today) - 86_400_000).toISOString().slice(0, 10), to: today };
+}
+
+/** ค้นหาจากทุกคำที่พิมพ์ (ชื่อ ชื่อเล่น รหัส ตำแหน่ง ประเภทลา) · ไม่พิมพ์ = ผ่านทุกใบ */
+export function matchesLeave(q: string, fields: (string | null | undefined)[]): boolean {
+  const hay = fields.filter(Boolean).join(" ").toLowerCase();
+  return q.trim().toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+}
+
+type Act = { action: string; actor_name: string | null; note: string | null; created_at: string };
+export type CancelInfo = { by: string; at: string; reason: string | null; how: "approver" | "request" | "self" };
+
+/** ใครยกเลิกใบนี้: ผู้อนุมัติกดยกเลิกเอง / พนักงานขอแล้วผู้อนุมัติยืนยัน / ผู้ยื่นยกเลิกก่อนอนุมัติ */
+export function cancelInfo(acts: Act[]): CancelInfo | null {
+  const last = [...acts].sort((a, b) => b.created_at.localeCompare(a.created_at)).find((a) => ["cancel", "cancel_approve", "cancel_request"].includes(a.action));
+  if (!last) return null;
+  const req = acts.filter((a) => a.action === "cancel_request").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  return {
+    by: last.actor_name ?? "-",
+    at: last.created_at,
+    reason: last.action === "cancel_approve" ? (req?.note ?? null) : last.note,
+    how: last.action === "cancel" ? "approver" : last.action === "cancel_approve" ? "request" : "self",
+  };
+}

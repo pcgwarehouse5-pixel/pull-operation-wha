@@ -25,7 +25,7 @@ export function MyOt({ ym }: { ym: string }) {
     }
     if (dates[0] > to) return setRows([]);
     let live = true;
-    otOf(viewAs, dates[0], to).then(({ data }) => live && setRows((data ?? []) as OtRow[]));
+    otOf(viewAs, me.id, dates[0], to).then(({ data }) => live && setRows((data ?? []) as OtRow[]));
     return () => {
       live = false;
     };

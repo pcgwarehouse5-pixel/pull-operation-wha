@@ -12,7 +12,7 @@ import { MyOt } from "@/components/attendance/MyOt";
 import { FirstTimeLocation, LocationHelp } from "@/components/attendance/LocationHelp";
 import { problemFromCode, type GeoProblem } from "@/lib/geo-help";
 import { sb } from "@/lib/supabase";
-import { attendanceOf } from "@/lib/my-data";
+import { attendanceOf, forgetMyOt } from "@/lib/my-data";
 import { addMonths, currentMonth, monthDates, todayIso } from "@/lib/shifts";
 import { CORRECTION_STATUS, STATUS, distanceM, hhmm, type AttendanceRow, type Correction } from "@/lib/attendance";
 import { localizeError, useI18n, type T } from "@/i18n";
@@ -191,6 +191,7 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
     const { data, error } = await sb().rpc("punch", { p_kind: kind, p_lat: g.lat, p_lng: g.lng, p_accuracy: g.acc });
     setPhase("idle");
     if (error) return setMsg({ tone: "error", text: localizeError(error.message, t) });
+    forgetMyOt();
     const r = data as { punched_at: string; work_date: string };
     setMsg({ tone: "success", text: t("att.saved", { kind: kindLabel(kind), t: fmt.time(r.punched_at) }) });
     load();

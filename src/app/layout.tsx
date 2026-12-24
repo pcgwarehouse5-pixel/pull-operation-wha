@@ -5,9 +5,10 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { LocaleProvider } from "@/i18n";
 import { NavProgress } from "@/components/NavProgress";
 
+// ฟอนต์พม่า (154 KB) ไม่โหลดล่วงหน้า ให้หน้าภาษาไทยขึ้นก่อน
 // ไทย: แบบมีหัว อ่านง่ายสำหรับทุกคน / พม่า: Noto Sans Myanmar (ฟอนต์ถูกเก็บไว้กับเว็บเอง ไม่ดึงจาก Google ตอนใช้งาน)
 const thai = IBM_Plex_Sans_Thai_Looped({ subsets: ["thai", "latin"], weight: ["400", "500", "600", "700"], variable: "--font-thai", display: "swap" });
-const burmese = Noto_Sans_Myanmar({ subsets: ["myanmar"], weight: ["400", "600", "700"], variable: "--font-my", display: "swap" });
+const burmese = Noto_Sans_Myanmar({ subsets: ["myanmar"], weight: ["400", "600", "700"], variable: "--font-my", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: "WHA Workforce",

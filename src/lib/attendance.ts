@@ -91,7 +91,7 @@ export type LeaveApproval = {
   id: string;
   request_id: string;
   step: number;
-  action: "approve" | "reject" | "cancel_request" | "cancel_approve" | "cancel_reject";
+  action: "approve" | "reject" | "cancel_request" | "cancel_approve" | "cancel_reject" | "cancel";
   actor_name: string | null;
   actor_role: string | null;
   note: string | null;
@@ -104,6 +104,7 @@ export const APPROVAL_ACTION: Record<LeaveApproval["action"], string> = {
   cancel_request: "ขอยกเลิก",
   cancel_approve: "อนุมัติการยกเลิก",
   cancel_reject: "ไม่อนุมัติการยกเลิก",
+  cancel: "หัวหน้ายกเลิกใบลา",
 };
 
 export type LeaveBalance = { leave_type: string; label: string; quota: number | null; approved: number; pending: number; remaining: number | null };

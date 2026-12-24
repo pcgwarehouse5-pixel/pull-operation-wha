@@ -1,7 +1,7 @@
 "use client";
 
 // ฟอร์มยื่นใบลา (พนักงานยื่นเอง หรือหัวหน้างานยื่นแทน: ส่ง userId)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../AuthProvider";
 import { Alert, Button, Field, Modal, inputCls } from "../ui";
 import { errText, sb } from "@/lib/supabase";
@@ -10,10 +10,12 @@ import type { MsgKey } from "@/i18n/th";
 import { useOptions } from "@/lib/useOptions";
 import { todayIso } from "@/lib/shifts";
 import { useLeaveHours } from "@/lib/useLeaveHours";
+import { attachProblem, IMAGE_RULES } from "@/lib/upload-rules";
+import { compressImage } from "@/lib/image-compress";
 import { hourChoices, hoursToDays, leaveEnd, num } from "@/lib/shop-forms";
 
-const MAX_FILE = 5 * 1024 * 1024;
-const FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+/** ไฟล์แนบที่พร้อมส่ง (รูปย่อแล้ว / PDF ตามเดิม) */
+type Attach = { blob: Blob; ext: "webp" | "jpg" | "pdf"; type: string };
 
 export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; who?: string; onClose: () => void; onDone: (text: string) => void }) {
   const { profile: me, demo, viewAs } = useApp();
@@ -28,7 +30,9 @@ export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; w
   const [startTime, setStartTime] = useState("08:00");
   const [hours, setHours] = useState(1);
   const [reason, setReason] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<Attach | null>(null);
+  const [packing, setPacking] = useState(false);
+  const pickNo = useRef(0);
   const [attachTypes, setAttachTypes] = useState<string[]>([]);
   const [days, setDays] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,12 +80,25 @@ export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; w
     };
   }, [start, end, period, oneDay, userId, demo, hourlyOk]);
 
-  function pickFile(f?: File) {
+  // รูปย่อในเครื่องทันทีที่เลือก (ดูกติกาใน upload-rules.ts) · PDF ส่งตามเดิม
+  async function pickFile(f?: File) {
+    const turn = ++pickNo.current;
     setErr("");
-    if (!f) return setFile(null);
-    if (!FILE_TYPES.includes(f.type)) return setErr(t("lf.fileType"));
-    if (f.size > MAX_FILE) return setErr(t("lf.fileSize"));
-    setFile(f);
+    setFile(null);
+    setPacking(false);
+    if (!f) return;
+    const bad = attachProblem(f);
+    if (bad) return setErr(t(bad === "type" ? "lf.fileType" : bad === "pdfSize" ? "lf.pdfSize" : "lf.fileSize"));
+    if (f.type === "application/pdf") return setFile({ blob: f, ext: "pdf", type: f.type });
+    setPacking(true);
+    try {
+      const c = await compressImage(f, IMAGE_RULES.leave);
+      if (turn === pickNo.current) setFile({ blob: c.blob, ext: c.ext, type: c.blob.type });
+    } catch {
+      if (turn === pickNo.current) setErr(t("lf.imageBad"));
+    } finally {
+      if (turn === pickNo.current) setPacking(false);
+    }
   }
 
   async function submit() {
@@ -94,9 +111,8 @@ export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; w
     setBusy(true);
     let path: string | null = null;
     if (file && canAttach) {
-      const ext = file.type === "application/pdf" ? "pdf" : file.type.split("/")[1].replace("jpeg", "jpg");
-      path = `${me.id}/${crypto.randomUUID()}.${ext}`;
-      const up = await sb().storage.from("leave-attachments").upload(path, file, { contentType: file.type, upsert: false });
+      path = `${me.id}/${crypto.randomUUID()}.${file.ext}`;
+      const up = await sb().storage.from("leave-attachments").upload(path, file.blob, { contentType: file.type, upsert: false });
       if (up.error) {
         setBusy(false);
         return setErr(t("lf.uploadFail", { e: errText(up.error) }));
@@ -187,13 +203,18 @@ export function LeaveForm({ userId, who, onClose, onDone }: { userId?: string; w
         {canAttach && (
           <Field label={t("lf.attach")} hint={t("lf.attachHint")}>
             <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className={`${inputCls} py-2.5`} onChange={(e) => pickFile(e.target.files?.[0])} />
+            {(packing || file) && (
+              <span className="mt-1 block text-[13px] font-semibold text-ok" role="status">
+                {packing ? t("lf.packing") : t("lf.fileReady", { kb: Math.max(1, Math.round(file!.blob.size / 1024)).toLocaleString() })}
+              </span>
+            )}
           </Field>
         )}
         {err && <Alert tone="error">{err}</Alert>}
       </div>
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
-        <Button className="flex-1" onClick={submit} disabled={busy || !!viewAs}>{busy ? t("lf.sending") : t("lf.send")}</Button>
+        <Button className="flex-1" onClick={submit} disabled={busy || packing || !!viewAs}>{busy ? t("lf.sending") : t("lf.send")}</Button>
       </div>
     </Modal>
   );

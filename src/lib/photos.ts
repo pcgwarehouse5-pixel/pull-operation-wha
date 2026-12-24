@@ -5,38 +5,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/AuthProvider";
 import { sb } from "./supabase";
 import { frameTag, type Frame } from "./photo-frame";
+import { compressImage } from "./image-compress";
+import { IMAGE_RULES, MAX_ORIGINAL_IMAGE } from "./upload-rules";
 
 const BUCKET = "avatars";
-const SIZE = 360; // px · พอสำหรับไอคอนในผังและภาพแคปความละเอียดสูง
 
-/** ตัดกลางภาพเป็นสี่เหลี่ยมจัตุรัส ย่อเป็น 360×360 (WebP ถ้ารองรับ ไม่งั้น JPEG) */
+/** ตัดกลางภาพเป็นสี่เหลี่ยมจัตุรัส ย่อเป็น 360×360 ตามกติกาใน upload-rules.ts */
 export async function squarePhoto(file: File): Promise<{ blob: Blob; ext: "webp" | "jpg" }> {
   if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) && !/\.(jpe?g|png|webp|heic)$/i.test(file.name)) throw new Error("เลือกไฟล์รูปภาพ (JPG, PNG หรือ WEBP)");
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, bad) => {
-      const i = new Image();
-      i.onload = () => ok(i);
-      i.onerror = () => bad(new Error("เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"));
-      i.src = url;
-    });
-    const side = Math.min(img.width, img.height);
-    const c = document.createElement("canvas");
-    c.width = c.height = SIZE;
-    const x = c.getContext("2d");
-    if (!x) throw new Error("เบราว์เซอร์นี้ย่อรูปไม่ได้");
-    x.fillStyle = "#ffffff";
-    x.fillRect(0, 0, SIZE, SIZE);
-    x.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
-    const as = (type: string) => new Promise<Blob | null>((ok) => c.toBlob(ok, type, 0.86));
-    const webp = await as("image/webp");
-    if (webp && webp.type === "image/webp") return { blob: webp, ext: "webp" };
-    const jpg = await as("image/jpeg");
-    if (!jpg) throw new Error("ย่อรูปไม่สำเร็จ");
-    return { blob: jpg, ext: "jpg" };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  if (file.size > MAX_ORIGINAL_IMAGE) throw new Error("รูปใหญ่เกิน 15 MB");
+  return compressImage(file, IMAGE_RULES.avatar, true);
 }
 
 /** อัปโหลดรูป (ที่ตัดเป็นจัตุรัสแล้ว) ของ userId แล้วบันทึกลงข้อมูลพนักงาน · ลบรูปเก่าทิ้ง · คืน path ใหม่

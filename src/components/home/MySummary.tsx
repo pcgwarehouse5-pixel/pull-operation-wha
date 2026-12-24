@@ -61,7 +61,7 @@ export function MySummary() {
     }
     let live = true;
     Promise.all([
-      otOf(viewAs, dates[0], today),
+      otOf(viewAs, me.id, dates[0], today),
       sb().rpc("leave_balance", { p_year: year, p_user: me.id }),
       sb().from("leave_requests").select("*").eq("user_id", me.id).order("start_date", { ascending: false }).limit(3),
     ]).then(([o, b, l]) => {

@@ -90,7 +90,7 @@ test("โหมดดูอย่างเดียว: อ่านได้ �
   ok("/auth/v1/token?grant_type=refresh_token");
   ok("/auth/v1/logout?scope=local");
   for (const m of ["POST", "PATCH", "PUT", "DELETE"]) no("/rest/v1/profiles?id=eq.1", m);
-  for (const f of ["punch", "submit_leave", "cancel_leave", "request_correction", "cancel_correction", "decide_leave", "decide_ot", "decide_correction", "apply_shifts", "set_user_access", "mark_notifications_read", "log_login", "my_attendance", "my_ot", "not_yet_invented"])
+  for (const f of ["punch", "submit_leave", "cancel_leave", "cancel_approved_leave", "request_correction", "cancel_correction", "decide_leave", "decide_ot", "decide_correction", "apply_shifts", "set_user_access", "mark_notifications_read", "log_login", "my_attendance", "my_ot", "not_yet_invented"])
     no(`/rest/v1/rpc/${f}`);
   no("/storage/v1/object/leave-attachments/a.jpg");
   no("/storage/v1/object/sign/leave-attachments/a.jpg");

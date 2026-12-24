@@ -267,3 +267,39 @@ test("การเข้างานของฉัน: ไม่เปิดเ
   await as(db, U.sup5, () => db.query(`select public.set_schedule_status($1, '2026-12-01', 'published')`, [WH5]));
   assert.equal((await mine())[0].shift_code, "STD1");
 });
+
+test("หัวหน้ายกเลิกใบลาที่อนุมัติแล้ว (0052): สิทธิ์ เหตุผล ประวัติผู้กด แจ้งเตือน สถานะเข้างาน", async () => {
+  const db = await base();
+  const cancel = (uid, id, why = "งานด่วน") => as(db, uid, () => rows(db, `select public.cancel_approved_leave($1, $2) as s`, [id, why])).then((r) => r[0].s);
+  const a = await submit(db, U.emp5, "personal", "2026-12-02", "2026-12-02");
+  await assert.rejects(cancel(U.sup5, a), /เฉพาะใบลาที่อนุมัติแล้ว/, "ใบที่ยังรออนุมัติต้องใช้ไม่อนุมัติ");
+  await decide(db, U.sup5, a, true);
+  assert.equal((await status(db, U.emp5, "2026-12-02", "2026-12-02", "2026-12-10 00:00+07"))[0].status, "leave");
+
+  await assert.rejects(cancel(U.emp5, a), /ของตัวเอง/);
+  await assert.rejects(cancel(U.emp32, a), /ไม่มีสิทธิ์/, "พนักงานคนอื่น");
+  await assert.rejects(cancel(U.admin32, a), /ไม่มีสิทธิ์/, "คลังอื่น");
+  await assert.rejects(cancel(null, a), /permission denied/, "ไม่ได้ล็อกอิน");
+  await assert.rejects(cancel(U.sup5, a, "  "), /เหตุผล/);
+  assert.equal((await leave(db, a)).status, "approved", "กดไม่สำเร็จ สถานะไม่เปลี่ยน");
+
+  assert.equal(await cancel(U.sup5, a), "cancelled");
+  const [h] = await rows(db, `select actor_id, actor_name, actor_role, note from public.leave_approvals where request_id = $1 and action = 'cancel'`, [a]);
+  assert.equal(h.actor_id, U.sup5);
+  assert.ok(h.actor_name);
+  assert.deepEqual([h.actor_role, h.note], ["supervisor", "งานด่วน"]);
+  const [au] = await rows(db, `select actor_id, old_data, new_data from public.audit_logs where action = 'leave_cancel_by_approver' and record_id = $1`, [a]);
+  assert.deepEqual([au.actor_id, au.old_data.status, au.new_data.status, au.new_data.reason], [U.sup5, "approved", "cancelled", "งานด่วน"]);
+  const n = await rows(db, `select body from public.notifications where user_id = $1 and dedup_key = $2`, [U.emp5, `leave:${a}:cancelled_by_approver`]);
+  assert.equal(n.length, 1, "แจ้งเตือนเจ้าของใบลา");
+  assert.ok(n[0].body.includes(h.actor_name));
+  assert.notEqual((await status(db, U.emp5, "2026-12-02", "2026-12-02", "2026-12-10 00:00+07"))[0].status, "leave");
+  await assert.rejects(cancel(U.sup5, a), /เฉพาะใบลาที่อนุมัติแล้ว/, "กดซ้ำไม่ได้");
+
+  // ยกเลิกแล้วยื่นวันเดิมใหม่ได้ · ใบที่พนักงานขอยกเลิกไว้ใช้ปุ่มอนุมัติการยกเลิกเดิม
+  const b = await submit(db, U.emp5, "personal", "2026-12-02", "2026-12-02");
+  await decide(db, U.sup5, b, true);
+  await as(db, U.emp5, () => db.query(`select public.cancel_leave($1, 'ไม่ไปแล้ว')`, [b]));
+  await assert.rejects(cancel(U.sup5, b), /เฉพาะใบลาที่อนุมัติแล้ว/);
+  assert.equal(await decide(db, U.sup5, b, true), "cancelled");
+});
