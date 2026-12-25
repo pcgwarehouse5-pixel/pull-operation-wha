@@ -21,7 +21,7 @@ import { shiftText, useShiftDefs } from "@/lib/useShiftDefs";
 import type { MsgKey } from "@/i18n/th";
 
 export default function HomePage() {
-  const { profile, warehouses, myWarehouseIds, demo, modules, hasLoadingScore, scope, viewAs } = useApp();
+  const { profile, warehouses, myWarehouseIds, demo, modules, loadingTeam, scope, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const shiftDefs = useShiftDefs();
   const today = todayIso();
@@ -30,7 +30,7 @@ export default function HomePage() {
   const boss = isSupervisorUp(profile.role);
   const timekeep = !noTimekeeping(profile.role); // ผู้จัดการฝ่ายขึ้นไปไม่ลงเวลา
   const mine = warehouses.filter((w) => myWarehouseIds.includes(w.id));
-  const items = navFor(profile.role, modules, profile.position, hasLoadingScore).flatMap((g) => g.items).filter((i) => i.key !== "home" && i.key !== "attendance");
+  const items = navFor(profile.role, modules, loadingTeam).flatMap((g) => g.items).filter((i) => i.key !== "home" && i.key !== "attendance");
 
   useEffect(() => {
     if (demo) {

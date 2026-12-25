@@ -7,6 +7,7 @@ import { errText, sb } from "@/lib/supabase";
 import { isGlobal, type AppRole, type Profile, type Unit, type UnitModule, type Warehouse } from "@/lib/types";
 import { setViewOnly } from "@/lib/view-only";
 import { applyView, canViewAs, type ViewAs, type ViewScope } from "@/lib/view-scope";
+import { seesLoadingScores } from "@/lib/nav";
 import { loadPreviewData, previewRole, previewUnit, type PreviewData } from "@/lib/preview";
 import { Alert, Button, Loading } from "./ui";
 
@@ -17,7 +18,7 @@ type AppCtx = {
   myWarehouseIds: string[]; // คลังหลัก + คลังเพิ่มเติมของฉัน
   units: Unit[]; // หน่วยงานที่ฉันเห็น (ผู้ดูแลระบบสูงสุดเห็นทุกหน่วยงาน)
   modules: UnitModule[]; // เมนูเสริมที่หน่วยงานของฉันใช้ได้ เช่น "pull"
-  hasLoadingScore: boolean; // ฉันมีคะแนนทีมโหลด (หัวหน้าทีมโหลดบางคนตำแหน่งไม่ใช่ Team Load)
+  loadingTeam: boolean; // เห็นเมนูคะแนนทีมโหลด (มีคะแนนแล้ว หรือเป็น Team Load ของคลัง 5)
   // มุมมองของผู้ดูแลระบบสูงสุด (คนอื่นไม่มีผล)
   canSwitchView: boolean;
   allUnits: Unit[]; // ทุกหน่วยงาน ไม่กรองตามมุมมอง
@@ -87,6 +88,8 @@ async function fetchViewAs(id: string, unit: Unit | null, warehouses: Warehouse[
   const extra = (uw.data ?? []).map((r: { warehouse_id: string }) => r.warehouse_id);
   return { profile, warehouseIds: [...new Set([profile.warehouse_id, ...extra].filter(Boolean) as string[])] };
 }
+
+const codeOf = (list: Warehouse[], p: Profile) => list.find((w) => w.id === p.warehouse_id)?.code;
 
 const viewKey = (v: { viewUnit: Unit | null; viewAs: ViewAs | null }) => `${v.viewUnit?.id ?? "all"}|${v.viewAs?.profile.id ?? ""}`;
 
@@ -271,7 +274,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           myWarehouseIds: v.myWarehouseIds,
           units: v.units,
           modules: v.modules,
-          hasLoadingScore: false,
+          loadingTeam: seesLoadingScores(v.profile.position, codeOf(whs, v.profile), false),
           canSwitchView: all && units.length > 1,
           allUnits: units,
           allWarehouses: whs,
@@ -327,7 +330,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         myWarehouseIds: viewed.myWarehouseIds,
         units: viewed.units,
         modules: viewed.modules,
-        hasLoadingScore: data.hasLoadingScore && !viewed.viewAs,
+        loadingTeam: seesLoadingScores(viewed.profile.position, codeOf(data.warehouses, viewed.profile), data.hasLoadingScore && !viewed.viewAs),
         canSwitchView: data.profile.role === "super_admin" && data.units.length > 1,
         allUnits: data.units,
         allWarehouses: data.warehouses,

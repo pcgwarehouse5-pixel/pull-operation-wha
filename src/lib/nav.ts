@@ -14,7 +14,7 @@ export type NavItem = {
   timekeeping?: boolean; // เฉพาะคนที่ลงเวลา/อยู่ในตารางกะ (ซ่อนจากผู้จัดการฝ่ายขึ้นไป)
   activeAs?: string; // เปิดหน้านี้แล้วให้ไฮไลต์เมนูอื่นแทน (หน้าย่อยของเมนูนั้น)
   module?: UnitModule; // เฉพาะหน่วยงานที่เปิดเมนูเสริมนี้ (เช่น หน้าร้านไม่มี Pull)
-  position?: string; // พนักงานทั่วไปเห็นเฉพาะตำแหน่งนี้ หรือคนที่มีคะแนนทีมโหลด (หัวหน้าขึ้นไปเห็นทุกคน) · ฐานข้อมูลตรวจซ้ำใน loading_ranking
+  loadingTeam?: boolean; // พนักงานทั่วไปเห็นตาม seesLoadingScores (หัวหน้าขึ้นไปเห็นทุกคน) · ฐานข้อมูลตรวจซ้ำใน loading_ranking
 };
 
 export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: string; items: NavItem[] }[] = [
@@ -29,7 +29,7 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
       { key: "my-shifts", href: "/my-shifts", label: "ตารางกะของฉัน", desc: "กะของฉันรายเดือน", icon: "calendar", short: "กะของฉัน", timekeeping: true },
       { key: "my-position", href: "/my-position", label: "ตำแหน่งงานวันนี้", desc: "ตำแหน่งที่หัวหน้าจัดให้ และเวลาพัก", icon: "grid", short: "ตำแหน่ง", timekeeping: true, module: "pull" },
       { key: "mistakes", href: "/mistakes", label: "การทำงานผิดพลาด", desc: "รายการของฉัน และอันดับของแต่ละตำแหน่ง", icon: "alert", short: "ผิดพลาด", module: "pull" },
-      { key: "loading-scores", href: "/loading-scores", label: "คะแนนทีมโหลด", desc: "คะแนนการโหลดของฉัน และอันดับเทียบกับเพื่อน", icon: "truck", short: "คะแนนโหลด", module: "pull", position: "Team Load" },
+      { key: "loading-scores", href: "/loading-scores", label: "คะแนนทีมโหลด", desc: "คะแนนการโหลดของฉัน และอันดับเทียบกับเพื่อน", icon: "truck", short: "คะแนนโหลด", module: "pull", loadingTeam: true },
       { key: "notifications", href: "/notifications", label: "แจ้งเตือน", desc: "ใบลา คำขอแก้เวลา ตารางกะ ลืมลงเวลา", icon: "bell" },
       { key: "profile", href: "/profile", label: "ข้อมูลของฉัน", desc: "ข้อมูลส่วนตัวและรหัสผ่าน", icon: "user" },
     ],
@@ -76,7 +76,11 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
   },
 ];
 
-export function navFor(role: AppRole, modules: readonly UnitModule[], position?: string | null, hasLoadingScore = false) {
+/** พนักงานคนนี้เห็นเมนูคะแนนทีมโหลดไหม: มีคะแนนแล้ว หรือเป็น Team Load ของคลัง 5 (คลังอื่นรอมีคะแนนก่อน เมนูจะขึ้นเอง) */
+export const seesLoadingScores = (position: string | null | undefined, warehouseCode: string | null | undefined, hasScore: boolean) =>
+  hasScore || (position?.trim() === "Team Load" && warehouseCode === "WH5");
+
+export function navFor(role: AppRole, modules: readonly UnitModule[], loadingTeam = false) {
   return NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter(
@@ -85,7 +89,7 @@ export function navFor(role: AppRole, modules: readonly UnitModule[], position?:
         (!i.onlyRole || i.onlyRole === role) &&
         !(i.timekeeping && noTimekeeping(role)) &&
         (!i.module || modules.includes(i.module)) &&
-        (!i.position || ROLE_RANK[role] >= 2 || position?.trim() === i.position || (i.key === "loading-scores" && hasLoadingScore)),
+        (!i.loadingTeam || ROLE_RANK[role] >= 2 || loadingTeam),
     ),
   })).filter((g) => g.items.length);
 }

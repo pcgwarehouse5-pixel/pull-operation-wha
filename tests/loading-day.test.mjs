@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fmtScore, loadingWorkDate, myStanding } from "../src/lib/loading-day.ts";
-import { navFor } from "../src/lib/nav.ts";
+import { navFor, seesLoadingScores } from "../src/lib/nav.ts";
 
 test("วันทำงานของงานโหลด: ตัด 08:00 · วันจันทร์ตัด 06:00 (ตรงกับ Warehouse Ops)", () => {
   const at = (s) => loadingWorkDate(new Date(s + "+07:00"));
@@ -24,13 +24,14 @@ test("อันดับของฉัน: จำนวนคน · อีก�
   assert.equal(fmtScore(8), "8");
 });
 
-test("เมนูคะแนนทีมโหลด: พนักงานเห็นเฉพาะตำแหน่ง Team Load · หัวหน้าเห็นทุกคน · หน้าร้านไม่เห็น", () => {
-  const has = (role, mods, pos) => navFor(role, mods, pos).some((g) => g.items.some((i) => i.key === "loading-scores"));
-  assert.equal(has("employee", ["pull"], "Team Load"), true);
-  assert.equal(has("employee", ["pull"], "RT"), false);
-  assert.equal(has("employee", ["pull"], null), false);
-  assert.equal(navFor("employee", ["pull"], "CT", true).some((g) => g.items.some((i) => i.key === "loading-scores")), true, "หัวหน้าทีมโหลดตำแหน่ง CT ที่มีคะแนน");
-  assert.equal(navFor("employee", [], "CT", true).some((g) => g.items.some((i) => i.key === "loading-scores")), false);
-  assert.equal(has("supervisor", ["pull"], "Supervisor"), true);
-  assert.equal(has("employee", [], "Team Load"), false);
+test("เมนูคะแนนทีมโหลด: คนที่มีคะแนน หรือ Team Load คลัง 5 · คลัง 32 รอมีคะแนนก่อน · หัวหน้าเห็นทุกคน · หน้าร้านไม่เห็น", () => {
+  const has = (role, mods, pos, wh, score = false) => navFor(role, mods, seesLoadingScores(pos, wh, score)).some((g) => g.items.some((i) => i.key === "loading-scores"));
+  assert.equal(has("employee", ["pull"], "Team Load ", "WH5"), true);
+  assert.equal(has("employee", ["pull"], "Team Load", "WH32"), false, "คลัง 32 ยังไม่มีคะแนน = ซ่อน");
+  assert.equal(has("employee", ["pull"], "Team Load", "WH32", true), true, "คลัง 32 เริ่มมีคะแนน = ขึ้นเอง");
+  assert.equal(has("employee", ["pull"], "CT", "WH5", true), true, "หัวหน้าทีมโหลดตำแหน่ง CT");
+  assert.equal(has("employee", ["pull"], "CT", "WH5"), false);
+  assert.equal(has("employee", ["pull"], null, undefined), false);
+  assert.equal(has("supervisor", ["pull"], "Supervisor", "WH32"), true);
+  assert.equal(has("employee", [], "Team Load", "WH5", true), false, "หน้าร้าน");
 });
