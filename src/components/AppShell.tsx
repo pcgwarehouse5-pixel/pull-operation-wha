@@ -8,6 +8,7 @@ import { useApp } from "./AuthProvider";
 import { Icon } from "./Icon";
 import { NotificationBell } from "./NotificationBell";
 import { AnnouncementPopup } from "./announcements/AnnouncementPopup";
+import { MistakePrompt } from "./mistakes/MistakePrompt";
 import { SignaturePrompt } from "./signature/SignaturePrompt";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { LogoMark } from "./LogoMark";
@@ -238,6 +239,8 @@ export function AppShell({
       <AnnouncementPopup />
       {/* ยังไม่มีลายเซ็น: เตือนให้เพิ่ม (อยู่ใต้ประกาศ เห็นหลังปิดประกาศ) */}
       <SignaturePrompt />
+      {/* มีบันทึกการทำงานผิดพลาด: ต้องกดรับทราบ (อยู่ใต้ประกาศ เหนือลายเซ็น) */}
+      <MistakePrompt />
     </div>
   );
 }

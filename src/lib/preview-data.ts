@@ -44,6 +44,10 @@ export const PREVIEW_AUDIT: AuditLog[] = [
 ];
 
 export const PREVIEW_EXTRA_OPTIONS: DropdownOption[] = [
+  { id: "mc1", category: "mistake_cause", value: "หยิบสินค้าผิด SKU", label: "หยิบสินค้าผิด SKU", sort_order: 1, extra: { my: "ကုန်ပစ္စည်း SKU မှားယူခြင်း" }, is_active: true },
+  { id: "mc2", category: "mistake_cause", value: "จำนวนผิด", label: "จำนวนผิด", sort_order: 2, extra: { my: "အရေအတွက် မှားခြင်း" }, is_active: true },
+  { id: "mc3", category: "mistake_cause", value: "ลืมสแกน / ไม่ยืนยันในระบบ", label: "ลืมสแกน / ไม่ยืนยันในระบบ", sort_order: 6, extra: { my: "စကင်ဖတ်ရန် မေ့ခြင်း / စနစ်တွင် အတည်မပြုခြင်း" }, is_active: true },
+  { id: "mc4", category: "mistake_cause", value: "สาเหตุใหม่ (ตัวอย่าง)", label: "สาเหตุใหม่ (ตัวอย่าง)", sort_order: 900, extra: {}, is_active: true },
   { id: "u1", category: "pull_unit", value: "pallet", label: "พาเลท", sort_order: 1, extra: {}, is_active: true },
   { id: "u2", category: "pull_unit", value: "piece", label: "ชิ้น", sort_order: 2, extra: {}, is_active: true },
   { id: "bt0", category: "pull_break_time", value: "11:00", label: "พัก 11:00", sort_order: 1, extra: { shift: "morning", second: "16:30", second_note: "ก่อนเริ่ม OT" }, is_active: true },
@@ -425,3 +429,22 @@ export function previewShopShifts(days: string[]) {
     days.map((d, i) => ({ user_id: p.id, work_date: d, shift_code: k === 1 && i % 7 === 2 ? "WH_3" : codes[(i + k) % 7] })),
   );
 }
+
+// การทำงานผิดพลาดสมมติ (วันที่อิงเดือนปัจจุบัน)
+const PM = new Date().toISOString().slice(0, 7);
+export const PREVIEW_MISTAKES = [
+  { id: "mk1", incident_date: `${PM}-04`, queue_no: "Q-1042", cause: "หยิบสินค้าผิด SKU", acked_at: null },
+  { id: "mk2", incident_date: `${PM}-02`, queue_no: null, cause: "ลืมสแกน / ไม่ยืนยันในระบบ", acked_at: null },
+  { id: "mk3", incident_date: `${PM}-01`, queue_no: "Q-0987", cause: "จำนวนผิด", acked_at: `${PM}-01T06:00:00Z` },
+];
+export const PREVIEW_RANKING = {
+  min_people: 3,
+  positions: [
+    { position: "OP", people: 40, ranks: [{ rank: 1, times: 6, persons: 1 }, { rank: 2, times: 4, persons: 2 }, { rank: 3, times: 2, persons: 5 }] },
+    { position: "Team Load", people: 37, ranks: [{ rank: 1, times: 5, persons: 1 }, { rank: 2, times: 3, persons: 1 }, { rank: 3, times: 1, persons: 4 }] },
+    { position: "RT", people: 34, ranks: [{ rank: 1, times: 5, persons: 1 }, { rank: 2, times: 3, persons: 2 }, { rank: 3, times: 2, persons: 3 }] },
+    { position: "Checker Dispatch", people: 16, ranks: [{ rank: 1, times: 2, persons: 1 }, { rank: 2, times: 1, persons: 2 }] },
+    { position: "CT", people: 13, ranks: [] },
+  ],
+  me: { position: "RT", times: 3, rank: 2, total: 4 },
+};

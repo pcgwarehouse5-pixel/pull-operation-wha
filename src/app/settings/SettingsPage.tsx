@@ -27,6 +27,7 @@ const CATEGORIES: { key: string; label: string; hint: string }[] = [
   { key: "pull_cancel_reason", label: "เหตุผลยกเลิกจอง (Pull)", hint: "ตัวเลือกตอนยกเลิกการจองคนในหน้าดึงคน" },
   { key: "pull_break_time", label: "เวลาพัก (Pull)", hint: "เวลาพักรอบแรกที่เลือกได้ในหน้าผังตำแหน่งพนักงาน (รหัส = เวลา HH:MM เช่น 12:00) แยกผลัดเช้า/ดึก พร้อมเวลาพักรอบ 2 ที่คู่กัน" },
   { key: "pull_duty", label: "งานพิเศษ (Pull)", hint: "งานพิเศษที่หัวหน้ามอบหมายในหน้าผังตำแหน่ง เช่น เปลี่ยน CT 4งา (ชื่อที่ตั้ง = ป้ายที่ขึ้นใต้ชื่อพนักงาน)" },
+  { key: "mistake_cause", label: "สาเหตุทำงานผิดพลาด", hint: "ชื่อภาษาไทยมาจากแอป Warehouse Ops เอง ใส่คำแปลภาษาพม่าที่นี่ เพื่อให้พนักงานพม่าอ่านได้" },
   { key: "kpi_category", label: "หัวข้อ KPI", hint: "หัวข้อประเมินรายเดือน" },
   { key: "subcontractor_company", label: "บริษัทรับเหมา", hint: "บริษัทต้นสังกัดของแรงงานรับเหมา" },
 ];
@@ -84,7 +85,7 @@ export default function SettingsPage() {
       <PageHelper pose="think"
         title="ตั้งค่าตัวเลือก"
         action={
-          !isSkills && !isHolidays && !isRules && (
+          !isSkills && !isHolidays && !isRules && cat !== "mistake_cause" && (
             <Button onClick={openNew}>
               <Icon name="plus" size={20} /> เพิ่ม{meta.label}
             </Button>
@@ -139,7 +140,8 @@ export default function SettingsPage() {
                         {Array.isArray(o.extra.units) && o.extra.units.length > 0 && ` · เฉพาะ ${(o.extra.units as string[]).map((c) => allUnits.find((u) => u.code === c)?.name ?? c).join(", ")}`}
                       </p>
                     ) : null}
-                    {cat === "leave_type" && o.extra.my ? <p className="text-[14px] text-muted">พม่า: {String(o.extra.my)}</p> : null}
+                    {(cat === "leave_type" || cat === "mistake_cause") && o.extra.my ? <p className="text-[14px] text-muted">พม่า: <span lang="my">{String(o.extra.my)}</span></p> : null}
+                    {cat === "mistake_cause" && !o.extra.my && <p className="text-[14px] font-semibold text-bad">ยังไม่มีคำแปลภาษาพม่า</p>}
                     {cat === "pull_break_time" && (
                       <p className="text-[14px] text-muted">
                         {o.extra.shift === "night" ? "ผลัดดึก" : o.extra.shift === "morning" ? "ผลัดเช้า" : "ทุกผลัด"}
@@ -220,9 +222,9 @@ function OptionForm({ category, categoryLabel, isShift, initial, preview, onClos
             <input className={inputCls} value={f.label} onChange={(e) => set("label", e.target.value)} maxLength={80} />
           </Field>
         </div>
-        {category === "leave_type" && (
-          <Field label="ชื่อภาษาพม่า" hint="แสดงในวงเล็บต่อท้ายในใบลา ว่าง = ไม่แสดง">
-            <input className={inputCls} value={String(f.extra.my ?? "")} maxLength={80} onChange={(e) => setExtra("my", e.target.value)} />
+        {(category === "leave_type" || category === "mistake_cause") && (
+          <Field label="ชื่อภาษาพม่า" hint={category === "leave_type" ? "แสดงในวงเล็บต่อท้ายในใบลา ว่าง = ไม่แสดง" : "ว่าง = พนักงานเห็นข้อความให้ถามหัวหน้า"}>
+            <input className={inputCls} value={String(f.extra.my ?? "")} maxLength={category === "leave_type" ? 80 : 150} onChange={(e) => setExtra("my", e.target.value)} />
           </Field>
         )}
         {isShift && (

@@ -9,6 +9,9 @@ import { Icon } from "./Icon";
 import { sb } from "@/lib/supabase";
 import { useI18n } from "@/i18n";
 
+/** กระดิ่งมีเรื่องใหม่เพิ่มขึ้น (หน้าต่างกดรับทราบใช้โหลดข้อมูลใหม่ โดยไม่ต้องถามเซิร์ฟเวอร์แยกอีกรอบ) */
+export const NOTES_NEW = "wha-notifications-new";
+
 const FRESH_MS = 30000;
 const memo: { user: string; n: number; at: number } = { user: "", n: 0, at: 0 };
 
@@ -32,10 +35,12 @@ export function NotificationBell() {
         .is("read_at", null)
         .then(({ count, error }) => {
           if (error) return;
+          const more = memo.user === profile.id && (count ?? 0) > memo.n;
           memo.user = profile.id;
           memo.n = count ?? 0;
           memo.at = Date.now();
           if (live) setN(memo.n);
+          if (more) window.dispatchEvent(new Event(NOTES_NEW));
         });
     const load = () => {
       if (document.visibilityState !== "visible") return; // ปิดจอ/สลับแอปอยู่ ไม่ต้องดึง

@@ -43,6 +43,11 @@ html[lang="my"] :is(.leading-none, .leading-tight, .leading-snug) {
   line-height: 1.6 !important;
 }
 
+/* ข้อความพม่าที่แทรกในหน้าภาษาไทย (แสดงสองภาษาพร้อมกัน) */
+body [lang="my"] {
+  font-family: var(--font-my), var(--font-thai), sans-serif;
+}
+
 /* ตัวเลขเวลา/จำนวน: หนาและกว้างเท่ากัน อ่านง่ายจากระยะไกล */
 .num {
   font-variant-numeric: tabular-nums;
