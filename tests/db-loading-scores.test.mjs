@@ -74,6 +74,19 @@ test("คะแนนทีมโหลด: เห็นได้เฉพาะ
   }
 });
 
+test("หัก Complaint: คะแนนสุทธิติดลบได้ จัดอันดับจากสุทธิ · รายละเอียดเห็นเฉพาะของตัวเองและหัวหน้า · ไฟล์ส่งรุ่นเดิมยังใช้ได้", async () => {
+  const db = await base();
+  await push(db, [{ ...rec("2027-01-05", "crew", "E5", "a", -12), penalty: 20, penalty_units: 1 }, { ...rec("2027-01-06", "crew", "E5", "a", 7) },
+    { ...rec("2027-01-05", "crew", "", "ก้อย", -13), penalty: 20, penalty_units: 1 }, rec("2027-01-05", "crew", "", "ข้าว", 3)], { from: "2027-01-01", to: "2027-01-31" });
+  const get = async (uid) => (await board(db, uid, "2027-01-01", "2027-01-31")).crew;
+  assert.deepEqual(await get(U.emp5), [
+    { rank: 1, name: "ข้าว", score: 3, units: 1, me: false },
+    { rank: 2, name: "สมชาย ใจดี", score: -5, units: 2, me: true, cut: 20, cut_units: 1 },
+    { rank: 3, name: "ก้อย", score: -13, units: 1, me: false },
+  ], "เพื่อนเห็นแค่คะแนนสุทธิ");
+  assert.deepEqual((await get(U.sup5)).map((x) => x.cut ?? 0), [0, 20, 20], "หัวหน้าเห็นรายละเอียดทุกคน");
+});
+
 // ---------- ฝั่ง Warehouse Ops ----------
 const uuid = (n) => `a0000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 export async function opsDb() {
@@ -90,6 +103,8 @@ export async function opsDb() {
     create table public.dropdown_options (id uuid primary key default gen_random_uuid(), category_key text, label text, sort_order int default 0, is_active boolean default true, owner_unit text, meta jsonb default '{}');
     create table public.loading_scores (option_id uuid primary key, score numeric(5, 2));
     create table public.employee_mistakes (id uuid primary key, incident_date date, queue_no text, cause text, details text, employee_name text, checker_profile_id uuid);
+    create table public.app_settings (key text primary key, value text not null);
+    insert into public.app_settings values ('loading_complaint_penalty', '20'), ('loading_complaint_penalty_from', '2027-01-01');
     create view public.loading_score_options_v as select o.id as option_id, o.category_key, o.label, o.sort_order, s.score from public.dropdown_options o left join public.loading_scores s on s.option_id = o.id where o.category_key = 'loading_type' or (o.category_key = 'lr_vehicle_type' and o.owner_unit is null);
     create view public.loading_rdc_bonus_v as select o.id as option_id, o.label, o.sort_order, coalesce(s.score, 0) as bonus from public.dropdown_options o left join public.loading_scores s on s.option_id = o.id where o.category_key = 'rdc' and o.owner_unit is null;
     create function public.job_rdc_id(p text) returns uuid language sql stable as $$ select id from public.dropdown_options where category_key = 'rdc' and p like label || '%' limit 1 $$;
@@ -97,6 +112,7 @@ export async function opsDb() {
       select case when t::time < (case when extract(isodow from t) = 1 then time '06:00' else time '08:00' end) then t::date - 1 else t::date end, 'Day' from (select p_at at time zone 'Asia/Bangkok' as t) x $$;
     create table public.loading_jobs (id uuid primary key default gen_random_uuid(), job_name text, load_type text, vehicle_type text, load_company text, team_members text[] not null default '{}', load_start_at timestamptz, load_end_at timestamptz, load_by uuid);
     create table public.loading_job_leads (job_id uuid references public.loading_jobs on delete cascade, lead_id uuid, primary key (job_id, lead_id));
+    create table public.complaints (id uuid primary key default gen_random_uuid(), job_id uuid references public.loading_jobs on delete set null, status text, warehouse_fault boolean, score_deduct boolean not null default true);
     create function public.rec_lead() returns trigger language plpgsql as $$ begin if new.load_by is not null then insert into public.loading_job_leads values (new.id, new.load_by) on conflict do nothing; end if; return null; end $$;
     create trigger trg_loading_jobs_record_lead after insert or update on public.loading_jobs for each row execute function public.rec_lead();
     insert into public.roles values (1, 'loading_lead'), (2, 'admin');
@@ -114,6 +130,7 @@ export async function opsDb() {
 test("ตัวส่งคะแนน: กติกาเดียวกับ Dashboard 9/10 · โหลดจบ/แก้/ลบ ส่งทันที · ปลายทางรับได้จริง · ส่งไม่ได้ก็ยังบันทึกได้", async () => {
   const { ops, one, two } = await opsDb();
   await assert.rejects(ops.exec(two), /01_push_mistakes/);
+  await ops.exec("rollback").catch(() => {});
   await ops.exec(one);
   await ops.exec(two);
   await ops.exec(two); // รันซ้ำได้
@@ -166,4 +183,52 @@ test("ตัวส่งคะแนน: กติกาเดียวกับ
   await ops.exec(`insert into public.loading_jobs (id, load_start_at, load_end_at) values ('${uuid(20)}', '2026-12-08 10:00+07', '2026-12-08 11:00+07')`);
   assert.equal((await rows(ops, `select 1 from public.loading_jobs where id = '${uuid(20)}'`)).length, 1);
   for (const q of [`select * from public.workforce_loading_scores('2026-12-01', '2026-12-02')`, `select public.push_loading_scores_full()`]) await assert.rejects(as(ops, U.emp5, () => ops.query(q)), /permission denied/);
+});
+
+test("ตัวส่งคะแนน: หัก Complaint ตาม 0099 · ตู้ละครั้งเดียว · หัวหน้าหารกัน ลูกทีมเต็มจำนวน · ปิด/เปิดเคสใหม่ ส่งทันที", async () => {
+  const { ops, one, two } = await opsDb();
+  await ops.exec(one);
+  await ops.exec("alter table public.complaints rename column score_deduct to x");
+  await assert.rejects(ops.exec(two), /0099_loading_complaint_penalty/);
+  await ops.exec("alter table public.complaints rename column x to score_deduct");
+  await ops.exec(two);
+  const sent = async () => rows(ops, `select body from net.sent where url like '%ops_push_loading_scores' order by n`);
+  const calc = async () => Object.fromEntries((await rows(ops, `select work_date::text || ' ' || kind || ' ' || name k, score::float s, penalty::float p, penalty_units u from public.workforce_loading_scores('2026-12-01', '2027-01-31')`)).map((r) => [r.k, [r.s, r.p, r.u]]));
+  // 31 ธ.ค. (ก่อนวันเริ่ม) และ 1 ม.ค. เวลา 07:00 = ยังเป็นวันทำงาน 31 ธ.ค. · 1 ม.ค. เวลา 08:00 = เริ่มหัก
+  await ops.exec(`insert into public.loading_jobs (id, load_type, vehicle_type, load_company, team_members, load_start_at, load_end_at, load_by) values
+    ('${uuid(31)}', 'เรียงมือ', '40FT', 'PCG', '{"ก้อย"}', '2027-01-01 07:00+07', '2027-01-01 09:00+07', '${uuid(1)}'),
+    ('${uuid(32)}', 'เรียงมือ', '40FT', 'PCG', '{"ก้อย","ข้าว"}', '2027-01-01 08:00+07', '2027-01-01 09:00+07', '${uuid(1)}');
+    insert into public.loading_job_leads values ('${uuid(32)}', '${uuid(2)}')`);
+  let n = (await sent()).length;
+  const step = async (sql, more, note) => { await ops.exec(sql); assert.equal((await sent()).length - n, more, note); n = (await sent()).length; };
+  await step(`insert into public.complaints (id, job_id, status, warehouse_fault) values ('${uuid(41)}', '${uuid(31)}', 'pending', null), ('${uuid(42)}', '${uuid(32)}', 'in_progress', true), ('${uuid(43)}', '${uuid(32)}', 'in_progress', true)`, 0, "ยังไม่ปิดเคส = ไม่ส่ง");
+  assert.deepEqual((await calc())["2027-01-01 crew ก้อย"], [7, 0, 0]);
+  await step(`update public.complaints set status = 'closed', warehouse_fault = true`, 3, "ปิดเคส = ส่งทันที");
+  assert.deepEqual([(await sent()).at(-1).body.p_from, (await sent()).at(-1).body.p_to], ["2027-01-01", "2027-01-01"]);
+  assert.deepEqual(await calc(), {
+    "2026-12-31 crew ก้อย": [7, 0, 0], "2026-12-31 lead หัวหน้า หนึ่ง": [7, 0, 0],
+    "2027-01-01 crew ก้อย": [-13, 20, 1], "2027-01-01 crew ข้าว": [-13, 20, 1],
+    "2027-01-01 lead หัวหน้า หนึ่ง": [-6.5, 10, 1], "2027-01-01 lead หัวหน้า สอง": [-6.5, 10, 1],
+  }, "สองเคสในตู้เดียวหักครั้งเดียว");
+  // ปลายทางรับได้จริง
+  const db = await base();
+  const { body: x } = (await sent()).at(-1);
+  assert.deepEqual(await push(db, x.p_rows, { token: x.p_token, at: x.p_sent_at, from: x.p_from, to: x.p_to }), { rows: 4, unmatched: 3 });
+  assert.deepEqual((await board(db, U.sup5, "2027-01-01", "2027-01-31")).crew.map((r) => [r.score, r.cut]), [[-13, 20], [-13, 20]]);
+  // ไม่ใช่ความผิดทีมโหลด / เปิดเคสใหม่ = คืนคะแนน
+  await step(`update public.complaints set score_deduct = false where id = '${uuid(42)}'`, 1);
+  assert.equal((await calc())["2027-01-01 crew ก้อย"][0], -13, "ยังมีอีกเคสที่หักอยู่");
+  await step(`update public.complaints set status = 'in_progress' where id = '${uuid(43)}'`, 1);
+  assert.deepEqual((await calc())["2027-01-01 crew ก้อย"], [7, 0, 0]);
+  await step(`update public.complaints set status = 'closed' where id = '${uuid(43)}'`, 1);
+  // เปลี่ยนคะแนนที่หัก / วันเริ่ม = ส่งใหม่ทั้งช่วง · ค่าเดิมไม่ส่ง · 0 = ไม่หัก
+  await step(`update public.app_settings set value = '20' where key = 'loading_complaint_penalty'`, 0);
+  await step(`update public.app_settings set value = '5.5' where key = 'loading_complaint_penalty'`, 1);
+  assert.deepEqual((await calc())["2027-01-01 crew ข้าว"], [1.5, 5.5, 1]);
+  await step(`update public.app_settings set value = '0' where key = 'loading_complaint_penalty'`, 1);
+  assert.deepEqual((await calc())["2027-01-01 crew ข้าว"], [7, 0, 0]);
+  await step(`delete from public.complaints where id = '${uuid(43)}'`, 1);
+  // ส่งไม่ได้ก็ยังปิดเคสได้
+  await ops.exec(`drop function net.http_post(text, jsonb, jsonb, int); update public.complaints set status = 'pending' where id = '${uuid(42)}'`);
+  assert.equal((await rows(ops, `select status from public.complaints where id = '${uuid(42)}'`))[0].status, "pending");
 });

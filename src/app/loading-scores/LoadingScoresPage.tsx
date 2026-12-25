@@ -118,6 +118,7 @@ function MyScore({ rows, title }: { rows: ScoreRow[]; title: string }) {
         <p className="text-[14px] text-ink/75">{t("ls.mine", { g: title })}</p>
         <p className="num text-[22px] leading-tight font-bold text-brand sm:text-[25px]">{t("ls.rankOf", { r: s.row.rank, n: s.total })}</p>
         <p className="num mt-0.5 text-[16px] font-semibold">{t("ls.points", { n: fmtScore(s.row.score) })} · {t("ls.units", { n: fmtScore(s.row.units) })}</p>
+        {s.row.cut ? <p className="num mt-0.5 text-[14px] leading-snug font-semibold text-bad">{t("ls.cut", { n: fmtScore(s.row.cut), u: s.row.cut_units ?? 0 })}</p> : null}
         <p className="mt-0.5 text-[14px] leading-snug">{s.up ? t("ls.gap", { n: fmtScore(s.up.gap), r: s.up.rank }) : t("ls.top")}</p>
       </div>
     </section>
@@ -128,7 +129,7 @@ const MEDAL: Record<number, string> = { 1: "bg-[#f5b800] text-ink", 2: "bg-[#c3c
 
 function Board({ title, hint, rows }: { title: string; hint: string; rows: ScoreRow[] }) {
   const { t } = useI18n();
-  const max = rows[0]?.score || 1;
+  const max = Math.max(rows[0]?.score ?? 0, 1); // คะแนนติดลบได้
   return (
     <section>
       <div className="flex items-baseline justify-between gap-2 px-1">
@@ -151,6 +152,7 @@ function Board({ title, hint, rows }: { title: string; hint: string; rows: Score
                 <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-paper" aria-hidden="true">
                   <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, (r.score / max) * 100)}%` }} />
                 </span>
+                {r.cut ? <p className="num mt-1 text-[13px] leading-snug text-bad">{t("ls.cut", { n: fmtScore(r.cut), u: r.cut_units ?? 0 })}</p> : null}
               </div>
               <div className="w-[4.25rem] shrink-0 text-right leading-tight">
                 <p className="num text-[18px] font-bold text-brand">{fmtScore(r.score)}</p>

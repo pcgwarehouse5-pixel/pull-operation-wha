@@ -9,7 +9,7 @@ export function loadingWorkDate(now = new Date()): string {
 /** คะแนน/จำนวนตู้: ทศนิยมสูงสุด 2 ตำแหน่ง (หัวหน้าโหลดร่วมกันหารคะแนน จึงมีเศษได้) */
 export const fmtScore = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-export type ScoreRow = { rank: number; name: string; score: number; units: number; me: boolean };
+export type ScoreRow = { rank: number; name: string; score: number; units: number; me: boolean; cut?: number; cut_units?: number }; // score = สุทธิหลังหัก Complaint (ติดลบได้) · cut มีเฉพาะแถวที่มีสิทธิ์เห็น
 /** อันดับของฉัน + อีกกี่คะแนนถึงจะได้อันดับที่สูงขึ้น (คนที่อยู่เหนือขึ้นไปใกล้ที่สุด) */
 export function myStanding(rows: ScoreRow[]): { row: ScoreRow; total: number; up: { rank: number; gap: number } | null } | null {
   const row = rows.find((r) => r.me);
