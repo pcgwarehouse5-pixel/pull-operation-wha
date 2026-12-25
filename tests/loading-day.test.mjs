@@ -29,6 +29,8 @@ test("เมนูคะแนนทีมโหลด: พนักงานเ
   assert.equal(has("employee", ["pull"], "Team Load"), true);
   assert.equal(has("employee", ["pull"], "RT"), false);
   assert.equal(has("employee", ["pull"], null), false);
+  assert.equal(navFor("employee", ["pull"], "CT", true).some((g) => g.items.some((i) => i.key === "loading-scores")), true, "หัวหน้าทีมโหลดตำแหน่ง CT ที่มีคะแนน");
+  assert.equal(navFor("employee", [], "CT", true).some((g) => g.items.some((i) => i.key === "loading-scores")), false);
   assert.equal(has("supervisor", ["pull"], "Supervisor"), true);
   assert.equal(has("employee", [], "Team Load"), false);
 });

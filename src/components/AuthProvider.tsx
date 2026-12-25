@@ -17,6 +17,7 @@ type AppCtx = {
   myWarehouseIds: string[]; // คลังหลัก + คลังเพิ่มเติมของฉัน
   units: Unit[]; // หน่วยงานที่ฉันเห็น (ผู้ดูแลระบบสูงสุดเห็นทุกหน่วยงาน)
   modules: UnitModule[]; // เมนูเสริมที่หน่วยงานของฉันใช้ได้ เช่น "pull"
+  hasLoadingScore: boolean; // ฉันมีคะแนนทีมโหลด (หัวหน้าทีมโหลดบางคนตำแหน่งไม่ใช่ Team Load)
   // มุมมองของผู้ดูแลระบบสูงสุด (คนอื่นไม่มีผล)
   canSwitchView: boolean;
   allUnits: Unit[]; // ทุกหน่วยงาน ไม่กรองตามมุมมอง
@@ -89,7 +90,7 @@ async function fetchViewAs(id: string, unit: Unit | null, warehouses: Warehouse[
 
 const viewKey = (v: { viewUnit: Unit | null; viewAs: ViewAs | null }) => `${v.viewUnit?.id ?? "all"}|${v.viewAs?.profile.id ?? ""}`;
 
-type Loaded = { uid: string; profile: Profile | null; warehouses: Warehouse[]; myWarehouseIds: string[]; units: Unit[]; modules: UnitModule[]; viewUnitId: string | null; viewAs: ViewAs | null };
+type Loaded = { uid: string; profile: Profile | null; warehouses: Warehouse[]; myWarehouseIds: string[]; units: Unit[]; modules: UnitModule[]; hasLoadingScore: boolean; viewUnitId: string | null; viewAs: ViewAs | null };
 
 // ค่าที่ขึ้นต้นด้วย NEXT_PUBLIC_ ถูกฝังตอน build จึงรู้ได้ทันทีว่าตั้งค่าครบไหม
 const CONFIG_ERROR =
@@ -132,12 +133,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async (uid: string) => {
     const c = sb();
-    const [p, w, uw, un, md] = await Promise.all([
+    const [p, w, uw, un, md, ls] = await Promise.all([
       c.from("profiles").select("*").eq("id", uid).maybeSingle(),
       c.from("warehouses").select("*").order("code"),
       c.from("user_warehouses").select("warehouse_id").eq("user_id", uid),
       c.from("units").select("id, code, name, modules, is_default").order("code"),
       c.rpc("my_modules"),
+      c.rpc("has_loading_score"), // ใช้แค่เลือกว่าจะโชว์เมนู ผิดพลาดก็ยังเข้าแอปได้
     ]);
     const err = p.error || w.error || uw.error || un.error || md.error;
     if (err) throw err;
@@ -161,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       myWarehouseIds: [...new Set([profile?.warehouse_id, ...extra].filter(Boolean) as string[])],
       units,
       modules: (md.data ?? []) as UnitModule[],
+      hasLoadingScore: ls.data === true,
     });
   }, []);
 
@@ -268,6 +271,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           myWarehouseIds: v.myWarehouseIds,
           units: v.units,
           modules: v.modules,
+          hasLoadingScore: false,
           canSwitchView: all && units.length > 1,
           allUnits: units,
           allWarehouses: whs,
@@ -323,6 +327,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         myWarehouseIds: viewed.myWarehouseIds,
         units: viewed.units,
         modules: viewed.modules,
+        hasLoadingScore: data.hasLoadingScore && !viewed.viewAs,
         canSwitchView: data.profile.role === "super_admin" && data.units.length > 1,
         allUnits: data.units,
         allWarehouses: data.warehouses,

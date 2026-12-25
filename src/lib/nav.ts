@@ -14,7 +14,7 @@ export type NavItem = {
   timekeeping?: boolean; // เฉพาะคนที่ลงเวลา/อยู่ในตารางกะ (ซ่อนจากผู้จัดการฝ่ายขึ้นไป)
   activeAs?: string; // เปิดหน้านี้แล้วให้ไฮไลต์เมนูอื่นแทน (หน้าย่อยของเมนูนั้น)
   module?: UnitModule; // เฉพาะหน่วยงานที่เปิดเมนูเสริมนี้ (เช่น หน้าร้านไม่มี Pull)
-  position?: string; // พนักงานทั่วไปเห็นเฉพาะตำแหน่งนี้ (หัวหน้าขึ้นไปเห็นทุกคน) · ฐานข้อมูลตรวจซ้ำใน loading_ranking
+  position?: string; // พนักงานทั่วไปเห็นเฉพาะตำแหน่งนี้ หรือคนที่มีคะแนนทีมโหลด (หัวหน้าขึ้นไปเห็นทุกคน) · ฐานข้อมูลตรวจซ้ำใน loading_ranking
 };
 
 export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: string; items: NavItem[] }[] = [
@@ -76,7 +76,7 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
   },
 ];
 
-export function navFor(role: AppRole, modules: readonly UnitModule[], position?: string | null) {
+export function navFor(role: AppRole, modules: readonly UnitModule[], position?: string | null, hasLoadingScore = false) {
   return NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter(
@@ -85,7 +85,7 @@ export function navFor(role: AppRole, modules: readonly UnitModule[], position?:
         (!i.onlyRole || i.onlyRole === role) &&
         !(i.timekeeping && noTimekeeping(role)) &&
         (!i.module || modules.includes(i.module)) &&
-        (!i.position || ROLE_RANK[role] >= 2 || position?.trim() === i.position),
+        (!i.position || ROLE_RANK[role] >= 2 || position?.trim() === i.position || (i.key === "loading-scores" && hasLoadingScore)),
     ),
   })).filter((g) => g.items.length);
 }

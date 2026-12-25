@@ -63,6 +63,9 @@ test("คะแนนทีมโหลด: เห็นได้เฉพาะ
   await assert.rejects(board(db, U.emp32), /ไม่มีสิทธิ์ดูคะแนนทีมโหลด/);
   await push(db, [rec("2026-12-05", "crew", "E5", "a", 8), rec("2026-12-05", "lead", "E32", "b", 3)]);
   assert.equal((await board(db, U.emp32)).lead[0].me, true, "ตำแหน่งอื่นแต่เป็นหัวหน้าทีมโหลด = เห็น");
+  const has = (uid) => as(db, uid, async () => (await rows(db, `select public.has_loading_score() as r`))[0].r);
+  assert.deepEqual([await has(U.emp32), await has(U.sup5)], [true, false], "เมนูขึ้นตามคนที่มีคะแนน");
+  await assert.rejects(has(null), /permission denied/);
   await assert.rejects(board(db, null), /permission denied/);
   await assert.rejects(board(db, U.emp5, "2026-12-05", "2026-12-01"), /ช่วงวันที่/);
   for (const uid of [U.emp5, U.super]) {

@@ -7,7 +7,7 @@ export const VIEW_ONLY_TEXT = "กำลังดูในมุมมองข�
 const READ_RPC = new Set([
   "my_modules", "setting", "is_published_for", "leave_balance", "leave_days_preview", "leave_form_rows", "team_schedule",
   "warehouse_attendance", "warehouse_ot", "warehouse_diligence", "warehouse_travel", "warehouse_leave_summary",
-  "dashboard_summary", "payroll_period", "photo_paths", "schedule_history", "warehouse_signatures", "mistake_ranking", "loading_ranking",
+  "dashboard_summary", "payroll_period", "photo_paths", "schedule_history", "warehouse_signatures", "mistake_ranking", "loading_ranking", "has_loading_score",
 ]);
 
 /** คำขอนี้ส่งได้ในโหมดดูอย่างเดียวไหม */
