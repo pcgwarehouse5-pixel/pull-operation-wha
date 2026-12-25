@@ -448,3 +448,14 @@ export const PREVIEW_RANKING = {
   ],
   me: { position: "RT", times: 3, rank: 2, total: 4 },
 };
+
+// ชื่อสมมติทั้งหมด
+const board = (list: [string, number, number, boolean?][]) => list.map(([name, score, units, me]) => ({ rank: 1 + list.filter((x) => x[1] > score).length, name, score, units, me: !!me }));
+export const PREVIEW_LOADING_SCORES = {
+  updated_at: new Date().toISOString(),
+  crew: board([
+    ["สมชาย ตัวอย่าง", 214, 29], ["อานนท์ ตัวอย่าง", 206, 28], ["วิชัย ตัวอย่าง", 198, 27], ["ปรีชา ตัวอย่าง", 187, 25, true], ["Aung Min (ตัวอย่าง)", 187, 24],
+    ["ธนพล ตัวอย่าง", 171, 23], ["Kyaw Zin (ตัวอย่าง)", 160, 22], ["สุรศักดิ์ ตัวอย่าง", 142, 19], ["นพดล ตัวอย่าง", 118, 16], ["มานะ ตัวอย่าง", 86, 12], ["ชัยวัฒน์ ตัวอย่าง", 41, 6],
+  ]),
+  lead: board([["กิตติ ตัวอย่าง", 263.5, 36.5], ["ประเสริฐ ตัวอย่าง", 241, 33], ["ณัฐพล ตัวอย่าง", 198.5, 27.5], ["วีระ ตัวอย่าง", 152, 21], ["เอกชัย ตัวอย่าง", 97, 13]]),
+};

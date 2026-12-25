@@ -80,7 +80,7 @@ export function AppShell({
   const { t } = useI18n();
   const allowed = !minRole || ROLE_RANK[profile.role] >= ROLE_RANK[minRole];
   const pathname = usePathname();
-  const groups = navFor(profile.role, modules);
+  const groups = navFor(profile.role, modules, profile.position);
   const all = groups.flatMap((g) => g.items);
   const active = activeKey(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
