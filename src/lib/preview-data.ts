@@ -146,6 +146,11 @@ export function previewShifts(dates: string[]) {
 
 // งาน ECOM สมมติ (ตารางกะคลัง 5)
 export const PREVIEW_ECOM_RULE = { warehouses: "WH5", fill: "RT, OP", fill_text: "เติมงาน ECOM", check: "Checker", check_text: "เช็คงาน ECOM" };
+export const PREVIEW_ECOM_TIME_RULE = { warehouses: "WH5", check: "Checker, ตัวอย่าง" };
+/** เวลาไปทำงาน Ecom สมมติ: เมื่อวานของผู้ใช้เดโม และของคนคุมงานในหน้าติดตาม */
+export function previewEcomTimes(users: string[], dates: string[]) {
+  return users.flatMap((user_id) => dates.map((work_date) => ({ user_id, work_date, start_at: `${work_date}T13:00:00+07:00`, end_at: `${work_date}T15:30:00+07:00` })));
+}
 export function previewEcom(dates: string[]) {
   return previewShifts(dates)
     .filter((r, i) => !r.shift_code.startsWith("OFF") && ((r.user_id === "p1" && (i === 9 || i === 10)) || (r.user_id === "preview-me" && Number(r.work_date.slice(8)) % 3 === 0)))

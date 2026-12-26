@@ -8,12 +8,14 @@ import { Alert, Badge, Button, Card, Empty, Loading } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { PageHelper, type Pose } from "@/components/Puinun";
 import { CorrectionModal } from "@/components/attendance/CorrectionModal";
+import { EcomLine, EcomTimeModal, useCanLogEcom, type EcomTarget } from "@/components/attendance/EcomTime";
 import { MyOt } from "@/components/attendance/MyOt";
 import { FirstTimeLocation, LocationHelp } from "@/components/attendance/LocationHelp";
 import { problemFromCode, type GeoProblem } from "@/lib/geo-help";
 import { sb } from "@/lib/supabase";
-import { attendanceOf, forgetMyOt } from "@/lib/my-data";
-import { addMonths, currentMonth, monthDates, todayIso } from "@/lib/shifts";
+import { attendanceOf, ecomOf, forgetMyOt } from "@/lib/my-data";
+import type { EcomRow } from "@/lib/ecom-time";
+import { addDays, addMonths, currentMonth, monthDates, todayIso } from "@/lib/shifts";
 import { CORRECTION_STATUS, STATUS, distanceM, hhmm, type AttendanceRow, type Correction } from "@/lib/attendance";
 import { localizeError, useI18n, type T } from "@/i18n";
 import { shiftText, useShiftDefs } from "@/lib/useShiftDefs";
@@ -68,7 +70,10 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
   const [perm, setPerm] = useState<PermState | null>(null);
   const [geoOkBefore, setGeoOkBefore] = useState(true);
   const [loadedAt, setLoadedAt] = useState(0);
+  const [ecom, setEcom] = useState<EcomRow[]>([]);
+  const [ecomFor, setEcomFor] = useState<EcomTarget | null>(null);
   const today = todayIso();
+  const canEcom = useCanLogEcom()(me.warehouse_id, me.position); // คุมรับ-คุมจ่าย: ใส่เวลาที่ไปทำงาน Ecom ได้
 
   const myWh = useMemo(
     () => warehouses.filter((w) => w.is_active && (w.id === me.warehouse_id || myWarehouseIds.includes(w.id))),
@@ -115,6 +120,31 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า/เปลี่ยนเดือน
     load();
   }, [load]);
+
+  // เวลา Ecom ของเดือนที่ดูอยู่ (เฉพาะตำแหน่งที่ใช้)
+  const loadEcom = useCallback(async () => {
+    if (!canEcom) return;
+    const dates = monthDates(ym);
+    if (demo) return setEcom(demo.previewEcomTimes([me.id], [addDays(today, -1)]));
+    const { data } = await sb().from("ecom_worktimes").select("user_id, work_date, start_at, end_at").eq("user_id", me.id).gte("work_date", dates[0]).lte("work_date", dates.at(-1)!).order("start_at");
+    setEcom((data ?? []) as EcomRow[]);
+  }, [canEcom, ym, demo, me.id, today]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า/เปลี่ยนเดือน
+    loadEcom();
+  }, [loadEcom]);
+
+  // ถามเรื่อง Ecom หลังบันทึกเวลาออกแล้ว (มีงาน Ecom ที่หัวหน้ามอบหมายวันนั้น = ติ๊กไว้ให้)
+  async function askEcom(date: string, firstIn: string | null | undefined, lastOut: string, justOut: string) {
+    if (!canEcom || !firstIn) return;
+    const [saved, assigned] = demo
+      ? [[] as EcomRow[], false]
+      : await Promise.all([
+          sb().from("ecom_worktimes").select("user_id, work_date, start_at, end_at").eq("user_id", me.id).eq("work_date", date).order("start_at").then((r) => (r.data ?? []) as EcomRow[]),
+          ecomOf(null, me.id, date, date).then((m) => m.size > 0, () => false),
+        ]);
+    setEcomFor({ date, firstIn, lastOut, saved, assigned, justOut });
+  }
 
   // เปิดจากเมนู "ขอแก้เวลา" หรือลิงก์ "ลืมลงเวลา?" ในหน้าหลัก (/attendance/fix): เปิดฟอร์มของวันนี้ทันที
   useEffect(() => {
@@ -186,15 +216,23 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
     const n = nearest(g);
     if (!n) return setMsg({ tone: "error", text: t("err.noCoords") });
     if (n.d > n.w.checkin_radius_m) return setMsg({ tone: "error", text: t("att.outside", { wh: n.w.name, m: Math.round(n.d).toLocaleString(), r: n.w.checkin_radius_m }) });
-    if (demo) return setMsg({ tone: "success", text: `${t("common.demoNotSaved")} · ${kindLabel(kind)}` });
+    const firstIn = todayRow?.first_in ?? openIn?.punched_at;
+    if (demo) {
+      const text = `${t("common.demoNotSaved")} · ${kindLabel(kind)}`;
+      setMsg({ tone: "success", text });
+      if (kind === "out") askEcom(today, firstIn, `${today}T17:05:00+07:00`, text);
+      return;
+    }
     setPhase("saving");
     const { data, error } = await sb().rpc("punch", { p_kind: kind, p_lat: g.lat, p_lng: g.lng, p_accuracy: g.acc });
     setPhase("idle");
     if (error) return setMsg({ tone: "error", text: localizeError(error.message, t) });
     forgetMyOt();
     const r = data as { punched_at: string; work_date: string };
-    setMsg({ tone: "success", text: t("att.saved", { kind: kindLabel(kind), t: fmt.time(r.punched_at) }) });
+    const text = t("att.saved", { kind: kindLabel(kind), t: fmt.time(r.punched_at) });
+    setMsg({ tone: "success", text });
     load();
+    if (kind === "out") askEcom(r.work_date, firstIn, r.punched_at, text);
   }
 
   async function cancelCorrection(id: string) {
@@ -343,6 +381,8 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
       ) : (
         <ul className="overflow-hidden rounded-[20px] bg-white ring-1 ring-line">
           {rows.map((r) => {
+            const mine = ecom.filter((e) => e.work_date === r.work_date);
+            const ecomEditable = canEcom && !!r.first_in && r.work_date >= addDays(today, -1); // เจ้าตัวแก้ได้วันนี้และเมื่อวาน (ตรงกับฐานข้อมูล)
             const fixable = ["no_out", "no_in", "absent", "waiting", "late", "early", "late_early"].includes(r.status) && !r.pending_correction;
             return (
               <li key={r.work_date} className="border-b border-line px-3.5 py-3 last:border-b-0">
@@ -361,9 +401,15 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
                   </div>
                   <Badge tone={STATUS[r.status].tone}>{st(r.status)}</Badge>
                 </div>
-                {fixable && (
-                  <div className="mt-2 text-right">
-                    <Button size="sm" variant="secondary" disabled={locked} onClick={() => setFix(r.work_date)}>{t("att.requestFix")}</Button>
+                {mine.length > 0 && <p className="num mt-1.5 rounded-lg bg-sky px-2.5 py-1.5 text-[14px] font-semibold text-brand"><EcomLine rows={mine} /></p>}
+                {(fixable || ecomEditable) && (
+                  <div className="mt-2 flex flex-wrap justify-end gap-2">
+                    {ecomEditable && (
+                      <Button size="sm" variant="secondary" disabled={locked} onClick={() => setEcomFor({ date: r.work_date, firstIn: r.first_in!, lastOut: r.last_out, saved: mine })}>
+                        {t(mine.length ? "et.edit" : "et.addDay")}
+                      </Button>
+                    )}
+                    {fixable && <Button size="sm" variant="secondary" disabled={locked} onClick={() => setFix(r.work_date)}>{t("att.requestFix")}</Button>}
                   </div>
                 )}
               </li>
@@ -394,6 +440,17 @@ export default function AttendancePage({ openFix = false }: { openFix?: boolean 
         </details>
       )}
 
+      {ecomFor && (
+        <EcomTimeModal
+          target={ecomFor}
+          onClose={() => setEcomFor(null)}
+          onDone={(text) => {
+            setEcomFor(null);
+            setMsg({ tone: "success", text: ecomFor.justOut ? `${ecomFor.justOut} · ${text}` : text });
+            loadEcom();
+          }}
+        />
+      )}
       {fix && (
         <CorrectionModal
           date={fix}

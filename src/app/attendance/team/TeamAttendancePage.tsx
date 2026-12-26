@@ -8,6 +8,7 @@ import { useApp } from "@/components/AuthProvider";
 import { Alert, Badge, Button, Card, Empty, Loading, inputCls } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { CorrectionModal } from "@/components/attendance/CorrectionModal";
+import { EcomLine, EcomTimeModal, useCanLogEcom, type EcomTarget } from "@/components/attendance/EcomTime";
 import { RejectModal } from "@/components/attendance/RejectModal";
 import { empName } from "@/components/shifts/common";
 import { errText, fetchAll, sb } from "@/lib/supabase";
@@ -16,6 +17,7 @@ import { shortDay, thaiTime } from "@/lib/format";
 import { isGlobal, type AppRole } from "@/lib/types";
 import { useApprovalRights } from "@/lib/useApprovalRights";
 import { addDays, addMonths, currentMonth, monthDates, thaiMonthLabel, todayIso } from "@/lib/shifts";
+import type { EcomRow } from "@/lib/ecom-time";
 import { PROBLEM, STATUS, hhmm, type AttendanceStatus, type Correction, type TeamAttendanceRow } from "@/lib/attendance";
 
 type Tab = "day" | "month" | "fix";
@@ -93,6 +95,20 @@ function DayTab({ wh, demo, setMsg }: { wh: string; demo: boolean; setMsg: (m: M
   const [filter, setFilter] = useState<"all" | "problem" | AttendanceStatus>("all");
   const [fixFor, setFixFor] = useState<TeamAttendanceRow | null>(null);
   const { rows, err, reload } = useTeamRows(wh, day, day);
+  const { demo: preview, viewAs } = useApp();
+  const canEcom = useCanLogEcom();
+  const [ecom, setEcom] = useState<EcomRow[]>([]);
+  const [ecomFor, setEcomFor] = useState<EcomTarget | null>(null);
+  // เวลาไปทำงาน Ecom ของวันนี้ (คุมรับ-คุมจ่าย)
+  const loadEcom = useCallback(async () => {
+    if (preview) return setEcom(preview.previewEcomTimes(["p2"], [day]));
+    const { data } = await sb().from("ecom_worktimes").select("user_id, work_date, start_at, end_at").eq("work_date", day).order("start_at");
+    setEcom((data ?? []) as EcomRow[]);
+  }, [preview, day]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปลี่ยนวันที่
+    loadEcom();
+  }, [loadEcom]);
 
   const counts = useMemo(() => {
     const c: Partial<Record<AttendanceStatus, number>> = {};
@@ -139,7 +155,9 @@ function DayTab({ wh, demo, setMsg }: { wh: string; demo: boolean; setMsg: (m: M
             <Empty>ไม่มีรายการ</Empty>
           ) : (
             <ul className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
-              {shown.map((r) => (
+              {shown.map((r) => {
+                const mine = ecom.filter((e) => e.user_id === r.user_id && e.work_date === r.work_date);
+                return (
                 <li key={r.user_id}>
                   <Card className="!p-3">
                     <div className="flex items-center gap-2">
@@ -163,12 +181,34 @@ function DayTab({ wh, demo, setMsg }: { wh: string; demo: boolean; setMsg: (m: M
                         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setFixFor(r)}>แก้เวลาแทน</Button>
                       )}
                     </div>
+                    {r.first_in && (mine.length > 0 || canEcom(wh, r.position)) && (
+                      <div className="mt-1 flex min-h-10 items-center gap-2 text-[14px]">
+                        <span className={`num ${mine.length ? "font-semibold text-brand" : "text-muted"}`}>{mine.length ? <EcomLine rows={mine} /> : "ไม่ได้ไป Ecom"}</span>
+                        {canEcom(wh, r.position) && (
+                          <Button size="sm" variant="ghost" className="ml-auto" disabled={!!viewAs} onClick={() => setEcomFor({ date: r.work_date, firstIn: r.first_in!, lastOut: r.last_out, saved: mine, userId: r.user_id, who: empName(r) })}>
+                            {mine.length ? "แก้เวลา Ecom" : "ใส่เวลา Ecom"}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </Card>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </>
+      )}
+      {ecomFor && (
+        <EcomTimeModal
+          target={ecomFor}
+          onClose={() => setEcomFor(null)}
+          onDone={(text) => {
+            setEcomFor(null);
+            setMsg({ tone: "success", text });
+            loadEcom();
+          }}
+        />
       )}
       {fixFor && (
         <CorrectionModal
