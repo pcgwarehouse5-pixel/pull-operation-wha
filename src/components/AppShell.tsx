@@ -76,11 +76,11 @@ export function AppShell({
   actions?: ReactNode;
   minRole?: AppRole; // บทบาทขั้นต่ำที่เปิดหน้านี้ได้ (ข้อมูลยังถูกกันซ้ำด้วยกฎในฐานข้อมูล)
 }) {
-  const { profile, signOut, preview, modules, loadingTeam } = useApp();
+  const { profile, signOut, preview, modules, loadingTeam, rtTeam } = useApp();
   const { t } = useI18n();
   const allowed = !minRole || ROLE_RANK[profile.role] >= ROLE_RANK[minRole];
   const pathname = usePathname();
-  const groups = navFor(profile.role, modules, loadingTeam);
+  const groups = navFor(profile.role, modules, loadingTeam, rtTeam);
   const all = groups.flatMap((g) => g.items);
   const active = activeKey(pathname);
   const [menuOpen, setMenuOpen] = useState(false);

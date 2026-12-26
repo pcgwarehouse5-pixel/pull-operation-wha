@@ -7,7 +7,7 @@ import { errText, sb } from "@/lib/supabase";
 import { isGlobal, type AppRole, type Profile, type Unit, type UnitModule, type Warehouse } from "@/lib/types";
 import { setViewOnly } from "@/lib/view-only";
 import { applyView, canViewAs, type ViewAs, type ViewScope } from "@/lib/view-scope";
-import { seesLoadingScores } from "@/lib/nav";
+import { seesLoadingScores, seesRtPerformance } from "@/lib/nav";
 import { loadPreviewData, previewRole, previewUnit, type PreviewData } from "@/lib/preview";
 import { Alert, Button, Loading } from "./ui";
 
@@ -19,6 +19,7 @@ type AppCtx = {
   units: Unit[]; // หน่วยงานที่ฉันเห็น (ผู้ดูแลระบบสูงสุดเห็นทุกหน่วยงาน)
   modules: UnitModule[]; // เมนูเสริมที่หน่วยงานของฉันใช้ได้ เช่น "pull"
   loadingTeam: boolean; // เห็นเมนูคะแนนทีมโหลด (มีคะแนนแล้ว หรือเป็น Team Load ของคลัง 5)
+  rtTeam: boolean; // เห็นเมนูผลงานรถยก (ตำแหน่ง RT คลัง 5 และ 32)
   // มุมมองของผู้ดูแลระบบสูงสุด (คนอื่นไม่มีผล)
   canSwitchView: boolean;
   allUnits: Unit[]; // ทุกหน่วยงาน ไม่กรองตามมุมมอง
@@ -275,6 +276,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           units: v.units,
           modules: v.modules,
           loadingTeam: seesLoadingScores(v.profile.position, codeOf(whs, v.profile), false),
+          rtTeam: seesRtPerformance(v.profile.position, codeOf(whs, v.profile)),
           canSwitchView: all && units.length > 1,
           allUnits: units,
           allWarehouses: whs,
@@ -331,6 +333,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         units: viewed.units,
         modules: viewed.modules,
         loadingTeam: seesLoadingScores(viewed.profile.position, codeOf(data.warehouses, viewed.profile), data.hasLoadingScore && !viewed.viewAs),
+        rtTeam: seesRtPerformance(viewed.profile.position, codeOf(data.warehouses, viewed.profile)),
         canSwitchView: data.profile.role === "super_admin" && data.units.length > 1,
         allUnits: data.units,
         allWarehouses: data.warehouses,

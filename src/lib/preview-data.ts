@@ -464,3 +464,48 @@ export const PREVIEW_LOADING_SCORES = {
   ]),
   lead: board([["กิตติ ตัวอย่าง", 263.5, 36.5], ["ประเสริฐ ตัวอย่าง", 241, 33], ["ณัฐพล ตัวอย่าง", 198.5, 27.5], ["วีระ ตัวอย่าง", 152, 21], ["เอกชัย ตัวอย่าง", 97, 13]]),
 };
+
+// ผลงานรถยก RT (คำนวณจริงที่ Warehouse Ops · ที่นี่เป็นข้อมูลสมมติ)
+const RT_DEMO: [string, number, number, number, number][] = [
+  // ชื่อ, คะแนนในระบบ/วัน, คะแนนงานนอก, ความผิดพลาด, ความเร็ว
+  ["ผู้ใช้ ตัวอย่าง", 196, 90, 1, 27.4], ["สมชาย ตัวอย่าง", 251, 60, 0, 33.2], ["อานนท์ ตัวอย่าง", 243, 0, 0, 31.8], ["วิชัย ตัวอย่างนามสกุลยาวมาก", 214, 135, 0, 29.6], ["ปรีชา ตัวอย่าง", 208, 30, 0, 28.1],
+  ["ธนพล ตัวอย่าง", 222, 0, 2, 30.4], ["Aung Min (ตัวอย่าง)", 176, 120, 0, 24.9], ["สุรศักดิ์ ตัวอย่าง", 168, 0, 0, 23.3], ["นพดล ตัวอย่าง", 121, 210, 0, 20.6], ["มานะ ตัวอย่าง", 98, 0, 1, 18.2],
+];
+function rtBoard(from: string, to: string, days: number, boss: boolean, isRt: boolean) {
+  const rows = RT_DEMO.map(([name, perDay, off, bad, speed], i) => {
+    const mistakes = Array.from({ length: bad }, (_, k) => ({ date: from, cause: k ? "สินค้าเสียหายระหว่างตัก" : "เก็บสินค้าผิด Location" }));
+    const offPoints = off * (days > 7 ? 2 : 1);
+    return { i, name, systemPoints: perDay * days, offPoints, offHours: offPoints / 30, penalty: bad * 400, mistakes, points: perDay * days + offPoints - bad * 400, speed, perDay };
+  }).sort((a, b) => b.points - a.points);
+  const target = (5000 / 31) * days;
+  const people = rows.map((r, k) => ({
+    name: r.name, rank: k + 1, total: rows.length, points: r.points, pointsPct: (r.points / target) * 100, systemPoints: r.systemPoints, offPoints: r.offPoints, offHours: r.offHours, penalty: r.penalty, mistakes: r.mistakes,
+    speed: r.speed, speedPct: (r.speed / 28) * 100, speedRank: 1 + rows.filter((x) => x.speed > r.speed).length, hours: 7.5 * days, days, pallets: { receive: 40, replen: 12, pick: 60, other: 0 },
+    group: r.speed >= 28 ? (r.points >= target ? "star" : "fast") : r.points >= target ? "busy" : "coach",
+    daily: Array.from({ length: days }, (_, d) => ({ date: new Date(Date.parse(from) + d * 864e5).toISOString().slice(0, 10), points: r.perDay * (0.75 + ((d * 7 + r.i * 3) % 10) / 20), speed: r.speed + ((d % 3) - 1) })),
+    up: k ? { rank: k, gap: Math.ceil(rows[k - 1].points - r.points) } : null, i: r.i,
+  }));
+  const sum = (f: (p: (typeof people)[number]) => number) => people.reduce((n, p) => n + f(p), 0);
+  return {
+    from, to, hasData: true, pointsTarget: target, speedRanked: people.length,
+    team: { people: people.length, speed: 26.8, avgVolume: sum((p) => p.points) / people.length, mistakes: sum((p) => p.mistakes.length), penalty: sum((p) => p.penalty), offHours: sum((p) => p.offHours), pallets: { receive: 412 * days, replen: 96 * days, pick: 530 * days, other: 0 } },
+    top: people.slice(0, 3).map((p) => ({ name: p.name, rank: p.rank, points: p.points, speed: p.speed, photo: null })),
+    me: isRt ? people.find((p) => p.i === 0)! : null, people: boss ? people : null,
+  };
+}
+export function previewRtPerformance(role: AppRole) {
+  const isRt = role === "employee";
+  return {
+    boss: !isRt, isRt, anchor: "2026-12-24", today: "2026-12-26", dataUntil: "2026-12-26T01:00:00Z", timeSource: "punch", speedTarget: 28, monthTarget: 5000, offPerHour: 30, mistakePenalty: 400,
+    week: rtBoard("2026-12-21", "2026-12-27", 5, !isRt, isRt), month: rtBoard("2026-12-01", "2026-12-31", 25, !isRt, isRt),
+    logs: isRt
+      ? [
+          { id: "l1", task_label: "นับ Stock", started_at: "2026-12-26T02:00:00Z", ended_at: null, minutes: null, points: 0, note: null, status: "pending", decided_by_name: null, decide_note: null },
+          { id: "l2", task_label: "จัดเรียงสินค้าใน Location", started_at: "2026-12-25T06:00:00Z", ended_at: "2026-12-25T08:30:00Z", minutes: 150, points: 0, note: null, status: "pending", decided_by_name: null, decide_note: null },
+          { id: "l3", task_label: "ทำความสะอาดพื้นที่", started_at: "2026-12-24T03:00:00Z", ended_at: "2026-12-24T05:00:00Z", minutes: 120, points: 60, note: null, status: "approved", decided_by_name: "หัวหน้า ตัวอย่าง", decide_note: null },
+          { id: "l4", task_label: "ทำ Dummy", started_at: "2026-12-23T03:00:00Z", ended_at: "2026-12-23T04:00:00Z", minutes: 60, points: 0, note: null, status: "rejected", decided_by_name: "หัวหน้า ตัวอย่าง", decide_note: "เวลาไม่ตรงกับที่ใช้ไปทำ" },
+        ]
+      : [],
+    tasks: isRt ? ["นับ Stock", "จัดเรียงสินค้าใน Location", "ทำความสะอาดพื้นที่", "ทำ Dummy"] : [], pendingOff: isRt ? 0 : 3,
+  };
+}

@@ -14,6 +14,7 @@ export type NavItem = {
   timekeeping?: boolean; // เฉพาะคนที่ลงเวลา/อยู่ในตารางกะ (ซ่อนจากผู้จัดการฝ่ายขึ้นไป)
   activeAs?: string; // เปิดหน้านี้แล้วให้ไฮไลต์เมนูอื่นแทน (หน้าย่อยของเมนูนั้น)
   module?: UnitModule; // เฉพาะหน่วยงานที่เปิดเมนูเสริมนี้ (เช่น หน้าร้านไม่มี Pull)
+  rtTeam?: boolean; // พนักงานทั่วไปเห็นตาม seesRtPerformance (หัวหน้าขึ้นไปเห็นทุกคน) · Warehouse Ops ตรวจซ้ำ
   loadingTeam?: boolean; // พนักงานทั่วไปเห็นตาม seesLoadingScores (หัวหน้าขึ้นไปเห็นทุกคน) · ฐานข้อมูลตรวจซ้ำใน loading_ranking
 };
 
@@ -30,6 +31,7 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
       { key: "my-position", href: "/my-position", label: "ตำแหน่งงานวันนี้", desc: "ตำแหน่งที่หัวหน้าจัดให้ และเวลาพัก", icon: "grid", short: "ตำแหน่ง", timekeeping: true, module: "pull" },
       { key: "mistakes", href: "/mistakes", label: "การทำงานผิดพลาด", desc: "รายการของฉัน และอันดับของแต่ละตำแหน่ง", icon: "alert", short: "ผิดพลาด", module: "pull" },
       { key: "loading-scores", href: "/loading-scores", label: "คะแนนทีมโหลด", desc: "คะแนนการโหลดของฉัน และอันดับเทียบกับเพื่อน", icon: "truck", short: "คะแนนโหลด", module: "pull", loadingTeam: true },
+      { key: "rt-performance", href: "/rt-performance", label: "ผลงานรถยก RT", desc: "อันดับ คะแนน ความเร็ว และลงเวลางานนอก", icon: "forklift", short: "ผลงาน RT", module: "pull", rtTeam: true },
       { key: "notifications", href: "/notifications", label: "แจ้งเตือน", desc: "ใบลา คำขอแก้เวลา ตารางกะ ลืมลงเวลา", icon: "bell" },
       { key: "profile", href: "/profile", label: "ข้อมูลของฉัน", desc: "ข้อมูลส่วนตัวและรหัสผ่าน", icon: "user" },
     ],
@@ -80,7 +82,11 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
 export const seesLoadingScores = (position: string | null | undefined, warehouseCode: string | null | undefined, hasScore: boolean) =>
   hasScore || (position?.trim() === "Team Load" && warehouseCode === "WH5");
 
-export function navFor(role: AppRole, modules: readonly UnitModule[], loadingTeam = false) {
+/** พนักงานคนนี้เห็นเมนูผลงานรถยกไหม: ตำแหน่ง RT ของคลัง 5 และ 32 */
+export const seesRtPerformance = (position: string | null | undefined, warehouseCode: string | null | undefined) =>
+  position?.trim() === "RT" && (warehouseCode === "WH5" || warehouseCode === "WH32");
+
+export function navFor(role: AppRole, modules: readonly UnitModule[], loadingTeam = false, rtTeam = false) {
   return NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter(
@@ -89,7 +95,8 @@ export function navFor(role: AppRole, modules: readonly UnitModule[], loadingTea
         (!i.onlyRole || i.onlyRole === role) &&
         !(i.timekeeping && noTimekeeping(role)) &&
         (!i.module || modules.includes(i.module)) &&
-        (!i.loadingTeam || ROLE_RANK[role] >= 2 || loadingTeam),
+        (!i.loadingTeam || ROLE_RANK[role] >= 2 || loadingTeam) &&
+        (!i.rtTeam || ROLE_RANK[role] >= 2 || rtTeam),
     ),
   })).filter((g) => g.items.length);
 }
