@@ -442,6 +442,14 @@ export const PREVIEW_MISTAKES = [
   { id: "mk2", incident_date: `${PM}-02`, queue_no: null, cause: "ลืมสแกน / ไม่ยืนยันในระบบ", acked_at: null },
   { id: "mk3", incident_date: `${PM}-01`, queue_no: "Q-0987", cause: "จำนวนผิด", acked_at: `${PM}-01T06:00:00Z` },
 ];
+// ใบเตือนสมมติ
+const letter = (id: string, no: number, day: string, ackedAt: string | null) => ({
+  id, no, ackedAt, mistakeId: null, name: "สมชาย ตัวอย่าง 0000101", level: "verbal", levelText: "ตักเตือนด้วยวาจา ครั้งที่ 1", levelNo: 1, hrCode: "5.3.15",
+  hrDetail: "ฝ่าฝืนหลีกเลี่ยงขัดขืนไม่ปฏิบัติ และ/หรือละเลยเพิกเฉยต่อกฎ ข้อบังคับ (ตัวอย่าง)", fact: "นำโทรศัพท์เข้ามาในคลังโดยไม่ฝากไว้ที่จุดรับฝาก (ตัวอย่าง)",
+  body: "ท่านในฐานะพนักงานของบริษัทฯ มีหน้าที่ปฏิบัติตามข้อบังคับ กฎระเบียบที่บริษัทกำหนดไว้ (ตัวอย่างข้อความเต็ม)", points: 50, date: day, time: "09:30", issuedOn: day,
+  issuedBy: "หัวหน้า ตัวอย่าง", issuedRole: "หัวหน้าคลัง", paper: false, signature: ackedAt ? { path: "M20 170Q90 10 160 120L240 60Q320 200 400 80L560 130", width: 600, height: 200 } : null,
+});
+export const PREVIEW_WARNINGS = [letter("wn1", 1102, `${PM}-03`, null), letter("wn2", 1101, `${PM}-01`, `${PM}-01T06:00:00Z`)];
 export const PREVIEW_RANKING = {
   min_people: 3,
   positions: [

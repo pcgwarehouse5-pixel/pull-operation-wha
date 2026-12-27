@@ -15,7 +15,7 @@ for (const r of anonT.rows) { bad++; console.log("anon ยังมีสิท�
 const fns = await c.query(`select p.proname, has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') auth, p.prosecdef secdef, coalesce(array_to_string(p.proconfig, ','), '') cfg
   from pg_proc p where p.pronamespace = 'public'::regnamespace order by 1`);
 // ท่อเชื่อมกับ Warehouse Ops: เรียกได้โดยไม่ล็อกอิน แต่ต้องมีรหัสลับ (ลองเรียกด้วยรหัสปลอมด้านล่าง)
-const TOKEN_FNS = { ops_employee_feed: {}, ops_ecom_feed: { p_codes: [], p_from: "2026-12-01", p_to: "2026-12-01" }, ops_worktime_feed: { p_codes: [], p_from: "2026-12-01", p_to: "2026-12-01" }, ops_shift_feed: { p_codes: [], p_from: "2026-12-01", p_to: "2026-12-01" }, ops_push_loading_scores: { p_sent_at: "2026-12-01T00:00:00Z", p_from: "2026-12-01", p_to: "2026-12-01", p_rows: [] }, ops_push_mistakes: { p_sent_at: "2026-12-01T00:00:00Z", p_from: "2026-12-01", p_rows: [] } };
+const TOKEN_FNS = { ops_employee_feed: {}, ops_ecom_feed: { p_codes: [], p_from: "2026-12-01", p_to: "2026-12-01" }, ops_worktime_feed: { p_codes: [], p_from: "2026-12-01", p_to: "2026-12-01" }, ops_shift_feed: { p_codes: [], p_from: "2026-12-01", p_to: "2026-12-01" }, ops_push_loading_scores: { p_sent_at: "2026-12-01T00:00:00Z", p_from: "2026-12-01", p_to: "2026-12-01", p_rows: [] }, ops_push_mistakes: { p_sent_at: "2026-12-01T00:00:00Z", p_from: "2026-12-01", p_rows: [] }, ops_push_warnings: { p_sent_at: "2026-12-01T00:00:00Z", p_rows: [] } };
 for (const f of fns.rows) {
   if (f.anon && !(f.proname in TOKEN_FNS)) { bad++; console.log("anon เรียกฟังก์ชันได้:", f.proname); }
   if (f.secdef && !f.cfg.includes("search_path")) { bad++; console.log("security definer ไม่ได้ล็อก search_path:", f.proname); }
@@ -24,7 +24,7 @@ console.log(`ฟังก์ชัน ${fns.rows.length} ตัว | authenticat
 await c.end();
 // ลองอ่านผ่าน API ด้วยกุญแจสาธารณะโดยไม่ล็อกอิน
 const anon = createClient(e.NEXT_PUBLIC_SUPABASE_URL, e.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-for (const t of ["profiles", "warehouses", "audit_logs", "dropdown_options", "user_warehouses", "skills", "employee_skills", "headcount_budgets", "shift_schedules", "schedule_months", "holidays", "app_settings", "attendance_punches", "attendance_corrections", "leave_requests", "leave_approvals", "leave_quota_overrides", "ot_approvals", "notifications", "schedule_group_order", "pull_skills", "pull_workload_types", "pull_tasks", "pull_task_rates", "pull_shift_hours", "pull_workloads", "pull_bookings", "pull_leftover_notes", "shift_cell_notes", "shift_ecom", "pull_type_splits", "employee_signatures", "ecom_worktimes", "ops_mistakes", "ops_loading_scores"]) {
+for (const t of ["profiles", "warehouses", "audit_logs", "dropdown_options", "user_warehouses", "skills", "employee_skills", "headcount_budgets", "shift_schedules", "schedule_months", "holidays", "app_settings", "attendance_punches", "attendance_corrections", "leave_requests", "leave_approvals", "leave_quota_overrides", "ot_approvals", "notifications", "schedule_group_order", "pull_skills", "pull_workload_types", "pull_tasks", "pull_task_rates", "pull_shift_hours", "pull_workloads", "pull_bookings", "pull_leftover_notes", "shift_cell_notes", "shift_ecom", "pull_type_splits", "employee_signatures", "ecom_worktimes", "ops_mistakes", "ops_loading_scores", "ops_warnings"]) {
   const { data, error } = await anon.from(t).select("*").limit(1);
   const blocked = !!error || (data ?? []).length === 0;
   if (!blocked) bad++;

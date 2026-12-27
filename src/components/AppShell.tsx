@@ -9,6 +9,7 @@ import { Icon } from "./Icon";
 import { NotificationBell } from "./NotificationBell";
 import { AnnouncementPopup } from "./announcements/AnnouncementPopup";
 import { MistakePrompt } from "./mistakes/MistakePrompt";
+import { WarningPrompt } from "./warnings/WarningPrompt";
 import { SignaturePrompt } from "./signature/SignaturePrompt";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { LogoMark } from "./LogoMark";
@@ -241,6 +242,8 @@ export function AppShell({
       <SignaturePrompt />
       {/* มีบันทึกการทำงานผิดพลาด: ต้องกดรับทราบ (อยู่ใต้ประกาศ เหนือลายเซ็น) */}
       <MistakePrompt />
+      {/* มีใบเตือน: อ่านแล้วเซ็นยอมรับ หรือไว้ทีหลัง (อยู่เหนือรายการทำงานผิดพลาด) */}
+      <WarningPrompt />
     </div>
   );
 }

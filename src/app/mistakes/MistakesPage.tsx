@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AuthProvider";
 import { Icon } from "@/components/Icon";
 import { MistakeItem } from "@/components/mistakes/MistakeItem";
+import { MyWarnings } from "@/components/warnings/MyWarnings";
 import { NOTES_NEW } from "@/components/NotificationBell";
 import { PageHelper, Puinun } from "@/components/Puinun";
 import { Alert, Badge, Button, Empty, Loading } from "@/components/ui";
@@ -78,6 +79,7 @@ export default function MistakesPage() {
               <Empty>{t("mk.ownerOnly")}</Empty>
             ) : (
               <>
+                <MyWarnings />
                 {data.me && <MyRank me={data.me} />}
                 <h2 className="mt-5 mb-2 px-1 text-[17px] font-bold">{t("mk.mine", { n: month.length })}</h2>
                 {month.length ? (

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { U, WH5, WH32, SUPABASE_STUB, setup, as, rows } from "./helpers.mjs";
 
 const q1 = async (db, sql, params) => (await db.query(sql, params)).rows[0];
@@ -215,7 +216,7 @@ test("จำนวนคนต่อทักษะ: ตัวเลขรวม
 
 test("ค่าเริ่มต้นจาก Excel/แอปเดิม ใส่ให้เมื่อมีคลังและทักษะตรงชื่อ", async () => {
   // จำลองฐานข้อมูลจริง: มีคลังและทักษะอยู่ก่อนรัน 0010
-  const db = new PGlite();
+  const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(SUPABASE_STUB);
   const dir = new URL("../supabase/migrations/", import.meta.url);
   const files = fs.readdirSync(dir).filter((x) => x.endsWith(".sql")).sort();

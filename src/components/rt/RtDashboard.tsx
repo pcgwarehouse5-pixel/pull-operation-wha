@@ -62,7 +62,7 @@ export function RtDashboard({ data, busy, onAnchor }: { data: RtView; busy: bool
       <details className="rounded-[18px] bg-white px-4 py-3 text-[14px] leading-relaxed text-ink/85 ring-1 ring-line">
         <summary className="min-h-8 cursor-pointer text-[15px] font-bold text-brand">{t("rt.how")}</summary>
         <ul className="mt-2 list-disc space-y-1.5 pl-5">
-          <li>{t("rt.howPoints", { off: n0(data.offPerHour), cut: n0(data.mistakePenalty) })}</li>
+          <li>{t("rt.howPoints", { off: n0(data.offPerHour) })}</li>
           <li>{t("rt.howSpeed")}</li>
           <li>{t("rt.howRank")}</li>
           <li>{t("rt.howTarget", { s: n1(data.speedTarget), m: n0(data.monthTarget) })}</li>
@@ -191,7 +191,7 @@ function Team({ b, data }: { b: RtBoard; data: RtView }) {
           <p className="flex items-center gap-2 text-[15px] font-bold"><Icon name={team.mistakes ? "alert" : "check"} size={20} />{t("rt.mistakes")}</p>
           <p className="num mt-1.5 text-[34px] leading-none font-bold">{n0(team.mistakes)} <span className="text-[14px] font-semibold">{t("rt.timesUnit")}</span></p>
           <p className="num mt-3 text-[15px] font-bold">{team.mistakes ? t("rt.teamCut", { n: n0(team.penalty) }) : t("rt.noMistakes")}</p>
-          <p className="mt-1 text-[14px]">{t("rt.cutRule", { n: n0(data.mistakePenalty) })}</p>
+          <p className="mt-1 text-[14px]">{t("rt.cutRule")}</p>
         </div>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[18px] bg-line ring-1 ring-line sm:grid-cols-4">
@@ -230,7 +230,7 @@ function Mine({ p, data }: { p: RtPerson; data: RtView }) {
               {p.mistakes.map((m, i) => (
                 <li key={i} className="flex items-start justify-between gap-3 rounded-xl bg-[#fdecee] px-3 py-2 text-[14px] text-[#8f1420]">
                   <span className="min-w-0 break-words">{fmt.day(m.date)} · {m.cause}</span>
-                  <span className="num shrink-0 font-bold">−{n0(data.mistakePenalty)}</span>
+                  <span className="num shrink-0 font-bold">−{n0(m.points ?? data.mistakePenalty)}</span>
                 </li>
               ))}
             </ul>

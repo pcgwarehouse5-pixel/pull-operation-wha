@@ -3,7 +3,7 @@
 export type RtGroup = "star" | "fast" | "busy" | "coach";
 export type RtPerson = {
   name: string; rank: number; total: number; points: number; pointsPct: number;
-  systemPoints: number; offPoints: number; offHours: number; penalty: number; mistakes: { date: string; cause: string }[];
+  systemPoints: number; offPoints: number; offHours: number; penalty: number; mistakes: { date: string; cause: string; points?: number }[];
   speed: number | null; speedPct: number | null; speedRank: number | null; hours: number; days: number;
   pallets: { receive: number; replen: number; pick: number; other: number };
   group: RtGroup | null; daily: { date: string; points: number; speed: number | null }[]; up: { rank: number; gap: number } | null;
