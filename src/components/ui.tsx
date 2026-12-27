@@ -64,7 +64,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 export const inputCls =
   "w-full min-h-12 rounded-[14px] border-2 border-line bg-white px-3.5 text-base text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 disabled:bg-paper disabled:text-muted";
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b1433]/55 sm:items-center sm:p-4"
@@ -74,7 +74,7 @@ export function Modal({ title, children, onClose }: { title: string; children: R
       aria-label={title}
     >
       <div
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-[0_-8px_30px_rgba(17,28,65,0.18)] sm:rounded-[28px]"
+        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-[0_-8px_30px_rgba(17,28,65,0.18)] sm:rounded-[28px] ${wide ? "max-w-6xl" : "max-w-lg"}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line sm:hidden" aria-hidden="true" />

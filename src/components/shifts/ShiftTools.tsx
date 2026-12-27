@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useApp } from "../AuthProvider";
 import { Alert, Badge, Button, Field, Loading, Modal, inputCls } from "../ui";
+import { RotationTool, rotationEmps } from "./RotationTool";
 import { DayRange, PeoplePicker, type Emp, type Holiday } from "./common";
 import { errText, fetchAll, sb } from "@/lib/supabase";
 import { downloadCsv, parseCsv } from "@/lib/csv";
@@ -18,7 +19,7 @@ import {
   shiftTimeText, thaiMonthLabel, weekday, type Change, type Grid, type PlanResult, type ShiftDef, type ShiftNeed,
 } from "@/lib/shifts";
 
-export type ToolKey = "menu" | "copy" | "repeat" | "fill" | "holiday" | "auto" | "import" | "export" | "clear" | "history";
+export type ToolKey = "menu" | "copy" | "repeat" | "fill" | "holiday" | "auto" | "rotation" | "import" | "export" | "clear" | "history";
 
 type Props = {
   tool: ToolKey;
@@ -39,9 +40,12 @@ type Props = {
   reload: () => Promise<void>;
   setMsg: (m: { tone: "success" | "error" | "warning"; text: string } | null) => void;
   scope: "staff" | "lead";
+  leaves: Set<string>; // วันลาที่อนุมัติแล้ว (keyOf)
+  published: boolean;
 };
 
 const MENU: { key: ToolKey; label: string; desc: string; danger?: boolean }[] = [
+  { key: "rotation", label: "จัดผลัดอัตโนมัติ Checker Ecommerce", desc: "จัดทั้งเดือนตามแพทเทิร์น เช้า/บ่าย/ดึก ต่อจากเดือนก่อน และไล่คิวหยุดวันอาทิตย์ให้" },
   { key: "auto", label: "วางกะอัตโนมัติ", desc: "ใส่จำนวนคนที่ต้องการต่อกะต่อตำแหน่ง ระบบจัดให้ เว้นวันหยุดและเวลาพัก" },
   { key: "copy", label: "คัดลอกจากเดือนก่อน", desc: "ใช้กะของ 4 สัปดาห์ก่อน (วันในสัปดาห์ตรงกัน)" },
   { key: "repeat", label: "ทำซ้ำรูปแบบ", desc: "เช่น เช้า 5 วัน หยุด 2 วัน วนจนสิ้นเดือน" },
@@ -65,7 +69,7 @@ export function ShiftTools(p: Props) {
       return (
         <Modal title="เครื่องมือวางกะ" onClose={close}>
           <ul className="space-y-2">
-            {MENU.map((m) => (
+            {MENU.filter((m) => m.key !== "rotation" || (p.scope === "staff" && rotationEmps(p.allEmps).length > 0)).map((m) => (
               <li key={m.key}>
                 <button
                   type="button"
@@ -90,6 +94,8 @@ export function ShiftTools(p: Props) {
       return <HolidayTool {...p} close={close} done={done} />;
     case "auto":
       return <AutoPlanTool {...p} close={close} done={done} />;
+    case "rotation":
+      return <RotationTool {...p} emps={p.allEmps} close={close} done={done} />;
     case "import":
       return <ImportTool {...p} close={close} done={done} />;
     case "clear":
@@ -648,7 +654,7 @@ function ClearTool(p: Props & { close: () => void }) {
 // ---------- ประวัติและย้อนกลับ ----------
 type Hist = { id: number; created_at: string; action: string; actor_name: string; count: number; source: string | null; reason: string | null; undone: boolean };
 const SOURCE: Record<string, string> = {
-  manual: "แก้ในตาราง", undo: "ย้อนกลับ", import: "นำเข้าไฟล์", migrate: "ย้ายจากแอปเดิม", auto: "วางกะอัตโนมัติ",
+  manual: "แก้ในตาราง", rotation: "จัดผลัดอัตโนมัติ", undo: "ย้อนกลับ", import: "นำเข้าไฟล์", migrate: "ย้ายจากแอปเดิม", auto: "วางกะอัตโนมัติ",
   copy: "คัดลอกเดือนก่อน", repeat: "ทำซ้ำรูปแบบ", fill: "เติมกะหลายคน", holiday: "เติมวันนักขัตฤกษ์",
 };
 

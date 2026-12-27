@@ -1,5 +1,7 @@
 // ข้อมูลสมมติของโหมดดูดีไซน์ (ไม่ใช่ข้อมูลพนักงานจริง) โหลดเฉพาะตอน npm run dev
 import type { AppRole, AuditLog, DropdownOption, Employee, HeadcountBudget, Profile, Skill, Unit, Warehouse } from "./types";
+import { patternAt } from "./shift-rotation.ts";
+import { addMonths, currentMonth } from "./shifts.ts";
 
 // ข้อมูลสมมติทั้งหมด (ไม่ใช่ข้อมูลพนักงานจริง)
 const W5 = "preview-wh-5";
@@ -67,6 +69,7 @@ export const PREVIEW_EXTRA_OPTIONS: DropdownOption[] = [
   { id: "o7", category: "employment_type", value: "daily_worker", label: "คนงานรายวัน", sort_order: 3, extra: {}, is_active: true },
   { id: "o9", category: "shift_type", value: "GN_5", label: "20:00-05:00", sort_order: 2, extra: { start_time: "20:00", end_time: "05:00", bg: "#3b82f6" }, is_active: true },
   { id: "o10", category: "shift_type", value: "OFF", label: "OFF", sort_order: 3, extra: { bg: "#ff0000" }, is_active: true },
+  { id: "o10c", category: "shift_type", value: "GN_3", label: "13:00-22:00", sort_order: 3, extra: { bg: "#0aff27", text: "#fff", start_time: "13:00", end_time: "22:00" }, is_active: true },
   { id: "o10b", category: "shift_type", value: "OFFC", label: "OFF", sort_order: 3, extra: { bg: "#facc15", text: "#16204a", no_ot: true }, is_active: true },
   { id: "o11", category: "shift_type", value: "HOL", label: "นักขัตฤกษ์", sort_order: 4, extra: { bg: "#7c3aed" }, is_active: true },
   { id: "o8", category: "subcontractor_company", value: "บริษัทตัวอย่าง", label: "บริษัทตัวอย่าง", sort_order: 1, extra: {}, is_active: true },
@@ -132,6 +135,16 @@ export const PREVIEW_HOLIDAYS = [
 ];
 
 // ตารางกะสมมติ: หมุนกะเช้า/ดึก หยุดวันอาทิตย์
+// Checker Ecommerce สมมติ 5 คน หมุนผลัดถึงสิ้นเดือนนี้ (เดือนหน้าว่าง ไว้ลองจัดอัตโนมัติ)
+const PREVIEW_ROTATION = [["ec1", "เอ", "sun", 0], ["ec2", "บี", "sun", 1], ["ec3", "ซี", "mon", 0], ["ec4", "ดี", "mon", 1], ["ec5", "อี", "wed", 0]] as const;
+function previewRotation(dates: string[]) {
+  const end = `${addMonths(currentMonth(), 1)}-01`;
+  const code = { D: "STD1", A: "GN_3", N: "GN_5", R: "OFF", Y: "OFFC", H: "HOL" };
+  return PREVIEW_ROTATION.flatMap(([id, , role, parity]) =>
+    dates.filter((d) => d < end).map((d) => ({ user_id: id as string, work_date: d, shift_code: code[patternAt(role, parity, d)], holiday_work: null as "OFF" | "HOL" | null, is_volunteer: false })),
+  );
+}
+
 export function previewShifts(dates: string[]) {
   const ids = ["p1", "p2", "preview-me", "preview-lead"];
   return ids.flatMap((id, i) =>
@@ -141,7 +154,7 @@ export function previewShifts(dates: string[]) {
       const code = dow === 0 ? "OFF" : dow === 6 && i % 2 === 0 ? "OFFC" : (Math.floor(j / 7) + i) % 2 ? "GN_5" : "STD1";
       return { user_id: id, work_date: d, shift_code: code, holiday_work: (i === 0 && j === 9 ? "OFF" : null) as "OFF" | "HOL" | null, is_volunteer: false };
     }),
-  );
+  ).concat(previewRotation(dates));
 }
 
 // งาน ECOM สมมติ (ตารางกะคลัง 5)
@@ -168,6 +181,7 @@ export function previewAbsent(dates: string[], today: string) {
 export function previewRoster(wh: string) {
   const list = previewEmployees().filter((e) => e.warehouse_id === wh);
   if (wh === W5) {
+    PREVIEW_ROTATION.forEach(([id, name], i) => list.push({ ...list[0], id, employee_code: `D01${i}0`, first_name_th: `เช็คเกอร์${name}`, nickname: name, position: "Checker Ecommerce" }));
     list.push({ ...list[0], id: "preview-me", employee_code: "DEMO01", first_name_th: "ผู้ใช้", nickname: "เดโม", position: "RT" });
     list.push({ ...list[0], id: "preview-lead", employee_code: "DEMO05", first_name_th: "หัวหน้า", nickname: "ห้า", position: "Supervisor" });
   }

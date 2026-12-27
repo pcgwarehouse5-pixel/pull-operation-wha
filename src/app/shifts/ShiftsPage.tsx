@@ -120,6 +120,7 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
     [opts.shift_type, unitCode],
   );
   const posOrder = useMemo(() => new Map((opts.position ?? []).map((o, i) => [o.value, i])), [opts.position]);
+  const leaveKeys = useMemo(() => new Set([...leaves].filter(([, l]) => l.period === "full").map(([k]) => k)), [leaves]);
   const nEcom = Object.keys(ecomPending).length;
   const nChanges = Object.keys(pending).length + nEcom;
 
@@ -995,6 +996,8 @@ export default function ShiftsPage({ scope = "staff" }: { scope?: "staff" | "lea
               reload={reload}
               setMsg={setMsg}
               scope={scope}
+              leaves={leaveKeys}
+              published={statuses[ym]?.status === "published"}
             />
           )}
         </>
