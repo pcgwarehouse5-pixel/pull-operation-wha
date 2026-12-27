@@ -219,6 +219,7 @@ function Preview({ res, dates, codes, defs, holidays, leaves }: { res: RotationR
   const checks = [
     `มีคนครบทุกวัน: เช้าอย่างน้อย 1 · ดึกอย่างน้อย 1 · วันที่ไม่มีบ่าย ดึกมี 2 คน`,
     `ไม่มีใครทำงานติดกันเกิน ${MAX_RUN} วัน และเปลี่ยนกะได้หลังวันหยุดเท่านั้น`,
+    ...(new Set(res.plans.map((x) => x.yellow)).size === 1 ? [`หยุดเหลืองเท่ากันทุกคน คนละ ${res.plans[0].yellow} วัน`] : []),
   ];
   return (
     <div className="space-y-4" ref={top}>

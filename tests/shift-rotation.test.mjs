@@ -63,7 +63,7 @@ test("จัดต่อเนื่อง 6 เดือน: คนครบท
   assert.ok(Math.max(...Object.values(got)) - Math.min(...Object.values(got)) <= 1, `สิทธิ์วันอาทิตย์ใกล้เคียงกัน ${JSON.stringify(got)}`);
 });
 
-test("ครึ่งเดือนหลังเป็นแพทเทิร์น: หยุดแดงวันเดิมทุกสัปดาห์ หยุดเหลืองติดแดงและเว้นสัปดาห์", () => {
+test("ครึ่งเดือนหลังเป็นแพทเทิร์น: หยุดแดงวันเดิมทุกสัปดาห์ หยุดเหลืองติดแดง", () => {
   const { res, roles, dates } = run("2027-02", jan());
   const late = dates.filter((d) => d >= "2027-02-14");
   for (const p of res.plans) {
@@ -72,7 +72,7 @@ test("ครึ่งเดือนหลังเป็นแพทเทิ�
     assert.ok(red.length >= 2 && red.every((d) => weekday(d) === want), `${p.name} ${red}`);
     const yellow = late.filter((d) => p.days[d] === "Y");
     assert.ok(yellow.every((d) => p.days[addDays(d, -1)] === "R" || p.days[addDays(d, 1)] === "R" || d === dates.at(-1)), "เหลืองติดแดง");
-    for (let i = 1; i < yellow.length; i++) assert.equal((Date.parse(yellow[i]) - Date.parse(yellow[i - 1])) / 864e5, 14, "เว้นสัปดาห์");
+    for (let i = 1; i < yellow.length; i++) assert.ok(Date.parse(yellow[i]) - Date.parse(yellow[i - 1]) >= 7 * 864e5, "ไม่เกินสัปดาห์ละ 1 เหลือง (ปกติเว้นสัปดาห์ ยกเว้นต้องขยับให้เหลืองเท่ากัน)");
   }
 });
 
@@ -80,6 +80,26 @@ test("สัปดาห์ละไม่เกิน 1 แดง วันห�
   const { res } = run("2027-02", jan());
   for (const p of res.plans)
     for (let w = "2027-02-01"; w < "2027-03-01"; w = addDays(w, 7)) assert.ok(Array.from({ length: 7 }, (_, i) => p.days[addDays(w, i)]).filter((k) => k === "R").length <= 1, `${p.name} ${w}`);
+});
+
+test("หยุดเหลืองเท่ากันทุกคนทุกเดือน คนละ 2 วัน และแดงไม่น้อยกว่าจำนวนสัปดาห์เต็ม", () => {
+  const all = jan();
+  for (let i = 0, ym = "2027-02"; i < 8; i++, ym = addMonths(ym, 1)) {
+    const r = run(ym, all, people, { holidays: ym === "2027-04" ? ["2027-04-13", "2027-04-14", "2027-04-15"] : [] });
+    assert.deepEqual(r.res.plans.map((p) => p.yellow), [2, 2, 2, 2, 2], ym);
+    assert.ok(r.res.plans.every((p) => p.red >= 4), `${ym}: แดงครบ`);
+    assert.ok(!r.res.warnings.some((w) => w.includes("ไม่เท่ากัน")));
+    for (const p of r.res.plans) Object.assign(all[p.id], p.days);
+  }
+});
+
+test("กะที่กรอกไว้แล้วทำให้เหลืองไม่เท่ากัน: ต้องเตือน", () => {
+  const dates = monthDates("2027-02");
+  const kept = Object.fromEntries(people.map((p) => [p.id, {}]));
+  kept.a = Object.fromEntries(dates.map((d, i) => [d, i % 7 === 6 ? "R" : i % 7 === 5 ? "Y" : "D"]));
+  const r = run("2027-02", jan(), people, { kept });
+  assert.equal(r.res.plans[0].yellow, 4);
+  assert.match(r.res.warnings.join(), /หยุดเหลืองยังไม่เท่ากัน.*A 4/);
 });
 
 test("6 คน: หยุดอาทิตย์ 2 คน บ่าย 2 คน และมีบ่ายเกือบทุกวัน", () => {
@@ -117,7 +137,7 @@ test("เก็บกะที่กรอกไว้แล้ว: ไม่แ
   assert.ok(ch.every((c) => c.work_date > "2027-02-03"));
 });
 
-test("วันนักขัตฤกษ์: เหลืองเสียไป แดงได้ชดเชย คนมาทำงานติด HOL คนยังครบ", () => {
+test("วันนักขัตฤกษ์: เลี่ยงวางเหลืองทับ เหลืองยังเท่ากัน แดงได้ชดเชย คนมาทำงานติด HOL คนยังครบ", () => {
   const base = run("2027-02", jan());
   // หาวันที่มีคนหยุดเหลือง และวันที่มีคนหยุดแดง จากตารางที่ไม่มีวันนักขัตฤกษ์
   const yellow = base.dates.find((d) => d > "2027-02-08" && base.res.plans.some((p) => p.days[d] === "Y"));
@@ -126,7 +146,7 @@ test("วันนักขัตฤกษ์: เหลืองเสียไ
     const y = run("2027-02", jan(), people, { holidays: [yellow], restOnHoliday });
     checkRules(y, "เหลือง");
     assert.ok(!y.res.plans.some((p) => p.days[yellow] === "Y"));
-    assert.match(y.res.notes.join(), /ไม่ชดเชย/);
+    assert.deepEqual(y.res.plans.map((p) => p.yellow), [2, 2, 2, 2, 2], "เลี่ยงวันนักขัตฤกษ์ เหลืองยังได้ครบเท่ากัน");
     const r = run("2027-02", jan(), people, { holidays: [red], restOnHoliday });
     checkRules(r, "แดง");
     const owed = r.res.plans.filter((p) => p.days[red] === "R");

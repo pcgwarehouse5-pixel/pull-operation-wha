@@ -15,6 +15,8 @@ export const MAX_PEOPLE = 6;
 /** ระบบจัดให้ทำงานติดกันไม่เกิน 6 วัน (หยุดเหลืองนับเป็นวันหยุด) · วันที่ 7 ทำได้เฉพาะเป็น OT ซึ่งหัวหน้าใส่เอง ระบบไม่จัด OT ให้ */
 export const MAX_RUN = 6;
 const SUNDAY_PEOPLE = 2;
+/** หยุดเหลืองต่อคนต่อเดือน (ทุกคนต้องได้เท่ากัน) ค่าเริ่มต้น */
+export const YELLOW_PER_MONTH = 2;
 /** ดูประวัติย้อนหลังกี่เดือนตอนไล่คิวหยุดวันอาทิตย์ */
 export const LOOKBACK_MONTHS = 3;
 
@@ -117,6 +119,8 @@ export type RotationInput = {
   kept: Record<string, Days>; // ช่องที่กรอกไว้แล้วต่อเนื่องจากวันที่ 1 (ไม่แก้)
   leave?: Set<string>; // `${id}|${date}` วันลาที่อนุมัติแล้ว = ไม่นับเป็นคนทำงาน
   holidays?: string[];
+  /** หยุดเหลืองที่ทุกคนต้องได้เท่ากันในเดือนนี้ */
+  yellow?: number;
   /** true = วันนักขัตฤกษ์ให้หยุดเท่าที่คนยังพอ · false = มาทำงานตามแพทเทิร์นทุกคน */
   restOnHoliday?: boolean;
 };
@@ -129,7 +133,14 @@ export type RotationResult = {
   notes: string[];
 };
 
-type Cand = { seq: string; cost: number; join: number; parity: number; D: number; A: number; N: number };
+type Cand = { unequal: number; seq: string; cost: number; join: number; parity: number; D: number; A: number; N: number };
+
+/** น้ำหนักของ "เหลืองไม่เท่ากัน": รองจากคนไม่ครบ แต่มากกว่าความสวยของแพทเทิร์นทุกข้อ */
+const YELLOW_COST = 60;
+/** ออฟแดงควรเท่ากับจำนวนสัปดาห์ของเดือน (28 วัน = 4 · 30–31 วัน = 4–5) */
+const RED_COST = 25;
+/** เลี่ยงแดง 2 วันในสัปดาห์เดียว (จ–อา) */
+const DOUBLE_RED_COST = 15;
 
 const popcount = (x: number) => {
   let n = 0;
@@ -168,7 +179,7 @@ function scoreSeq(before: string, seq: string, keptLen: number, monthLen: number
         if (len > MAX_RUN) return null;
         if (i > 0 && all[i - 1] !== "O" && i >= b + keptLen) return null; // เปลี่ยนกะต้องมีวันหยุดคั่น
         if (e < all.length) cost += len === 1 ? 20 : len === 2 ? 9 : len === 3 ? 4 : len === 4 ? 1 : 0;
-        if (i >= b + keptLen && prevShift === "N" && c !== "N" && offRun < 2) cost += c === "D" ? 12 : 5;
+        if (i >= b + keptLen && prevShift === "N" && c !== "N" && offRun < 2) cost += c === "D" ? 25 : 5;
         if (i < b + monthLen && ((role === "sun" || role === "mon") === (c === "A"))) cost += 5;
       }
       prevShift = c;
@@ -190,7 +201,23 @@ function scoreSeq(before: string, seq: string, keptLen: number, monthLen: number
   return cost + 3 * Math.max(0, Math.abs(off - (monthLen * 1.5) / 7) - 0.5);
 }
 
-function candidates(inp: RotationInput, id: string, role: RoleKey, limit: number): Cand[] {
+/** ปรับแพทเทิร์นได้ 1 จุด เพื่อให้เหลืองเท่ากัน: งดเหลือง 1 วัน หรือเพิ่มเหลืองติดกับแดงในสัปดาห์ที่ไม่มีเหลือง */
+function tweaks(base: string, kinds: Kind[], n: number): (readonly [string, number])[] {
+  const out: (readonly [string, number])[] = [[base, 0]];
+  const put = (i: number, k: string, cost: number) => out.push([base.slice(0, i) + k + base.slice(i + 1), cost]);
+  for (let i = 1; i < n - 1; i++) {
+    if (kinds[i] === "Y") {
+      const work = isWork(kinds[i - 1]) ? kinds[i - 1] : kinds[i + 1];
+      if (isWork(work)) put(i, work, 4);
+    } else if (kinds[i] === "R" && isWork(kinds[i - 1]) && isWork(kinds[i + 1])) {
+      put(i - 1, "O", 3);
+      put(i + 1, "O", 3);
+    }
+  }
+  return out;
+}
+
+function candidates(inp: RotationInput, id: string, role: RoleKey, limit: number, tweak: boolean): Cand[] {
   const { dates } = inp;
   const n = dates.length;
   const tail = 8; // ดูเลยสิ้นเดือน ให้รอบต่อเนื่อง
@@ -204,8 +231,9 @@ function candidates(inp: RotationInput, id: string, role: RoleKey, limit: number
   const best = new Map<string, { cost: number; join: number; parity: number }>();
 
   for (const parity of [0, 1]) {
-    const pat = horizon.map((d) => o(patternAt(role, parity, d))).join("");
-    for (let join = keptLen; join <= Math.min(n, Math.max(keptLen, 3) + 12); join++) {
+    const base = horizon.map((d) => o(patternAt(role, parity, d))).join("");
+    for (const [pat, extraCost] of tweak ? tweaks(base, horizon.map((d) => patternAt(role, parity, d)), n) : [[base, 0] as const])
+    for (let join = keptLen; join <= Math.min(n, Math.max(keptLen, 3) + (extraCost ? 7 : 12)); join++) {
       const rest = pat.slice(join);
       const walk = (pre: string) => {
         if (pre.length === join) {
@@ -213,7 +241,7 @@ function candidates(inp: RotationInput, id: string, role: RoleKey, limit: number
           const seq = pre + rest;
           const c = scoreSeq(before, seq, keptLen, n, role, start, 60);
           if (c === null) return;
-          const cost = c + 0.3 * (join - keptLen);
+          const cost = c + 0.3 * (join - keptLen) + extraCost;
           const old = best.get(seq);
           if (!old || cost < old.cost) best.set(seq, { cost, join, parity });
           return;
@@ -243,16 +271,44 @@ function candidates(inp: RotationInput, id: string, role: RoleKey, limit: number
     for (let i = 0; i < n; i++) if (seq[i] === k && !inp.leave?.has(`${id}|${dates[i]}`)) m |= 1 << i;
     return m >>> 0;
   };
+  const paint = painter(inp, id, role);
+  const hol = new Set((inp.holidays ?? []).map((d) => dates.indexOf(d)));
+  const want = inp.yellow ?? YELLOW_PER_MONTH;
+  const week = dates.map(weekOf);
   return [...best.entries()]
-    .sort((a, b) => a[1].cost - b[1].cost || (a[0] < b[0] ? -1 : 1))
+    .map(([seq, v]) => {
+      // เหลืองต้องเท่ากันทุกคน และไม่วางเหลืองทับวันนักขัตฤกษ์ (จะเสียวันหยุดไป)
+      const days = paint({ seq, join: v.join, parity: v.parity });
+      let yellow = 0;
+      let lost = 0;
+      let red = 0;
+      let twice = 0;
+      let redWeek: unknown = null;
+      for (let i = 0; i < n; i++) {
+        if (days[i] === "R") {
+          red++;
+          if (week[i] === redWeek) twice++;
+          redWeek = week[i];
+        }
+        else if (days[i] === "Y") {
+          if (hol.has(i)) lost++;
+          else yellow++;
+        }
+      }
+      const unequal = Math.abs(yellow - want) + lost;
+      const redOff = Math.max(0, Math.floor(n / 7) - red, red - Math.ceil(n / 7));
+      return { seq, ...v, unequal, cost: v.cost + YELLOW_COST * unequal + RED_COST * redOff + DOUBLE_RED_COST * twice };
+    })
+    .sort((a, b) => a.cost - b.cost || (a.seq < b.seq ? -1 : 1))
     .slice(0, limit)
-    .map(([seq, v]) => ({ seq, cost: v.cost, join: v.join, parity: v.parity, D: mask(seq, "D"), A: mask(seq, "A"), N: mask(seq, "N") }));
+    .map((v) => ({ ...v, D: mask(v.seq, "D"), A: mask(v.seq, "A"), N: mask(v.seq, "N") }));
 }
 
 const GAP_COST = 100;
+const MAX_STEPS = 600_000;
 
 /** เลือกตารางของทุกคนพร้อมกัน ให้คนครบทุกวันก่อน แล้วค่อยให้แพทเทิร์นสวยที่สุด */
-function combine(lists: Cand[][], n: number): Cand[] | null {
+function combine(lists: Cand[][], n: number): { cost: number; picks: Cand[] } | null {
   const full = n === 32 ? 0xffffffff : ((2 ** n - 1) >>> 0);
   const m = lists.length;
   // ความเป็นไปได้ของคนที่ยังไม่ได้เลือก (ใช้ตัดทางที่ไม่มีทางดีกว่า)
@@ -265,6 +321,7 @@ function combine(lists: Cand[][], n: number): Cand[] | null {
   let bestCost = Infinity;
   let best: Cand[] | null = null;
   const pick: Cand[] = [];
+  let steps = 0;
   const go = (i: number, D: number, A: number, N1: number, N2: number, cost: number) => {
     const r = rem[i];
     const noD = full & ~(D | r.D);
@@ -279,6 +336,7 @@ function combine(lists: Cand[][], n: number): Cand[] | null {
       return;
     }
     for (const c of lists[i]) {
+      if (++steps > MAX_STEPS) return; // พอแล้ว ใช้แบบที่ดีที่สุดเท่าที่เจอ
       if (cost + c.cost + rem[i + 1].cost >= bestCost) break;
       pick.push(c);
       go(i + 1, D | c.D, A | c.A, N1 | c.N, N2 | (N1 & c.N), cost + c.cost);
@@ -286,30 +344,96 @@ function combine(lists: Cand[][], n: number): Cand[] | null {
     }
   };
   go(0, 0, 0, 0, 0, 0);
-  return best;
+  return best && { cost: bestCost, picks: best };
 }
 
-/** ใส่สีวันหยุด: สัปดาห์ (จ–อา) ละ 1 แดง · วันหยุดที่แทรกเพิ่มเพื่อเปลี่ยนวันหยุดต้นเดือน = เหลือง */
-function paint(inp: RotationInput, id: string, role: RoleKey, c: Cand): Days {
-  const kept = inp.kept[id] ?? {};
-  const days: Days = {};
-  const reds = new Set(Object.entries(inp.history[id] ?? {}).filter(([, k]) => k === "R").map(([d]) => weekOf(d)));
-  const open: string[] = [];
-  inp.dates.forEach((d, i) => {
-    if (i < c.join && kept[d]) days[d] = kept[d];
-    else if (c.seq[i] !== "O") days[d] = c.seq[i] as Kind;
-    else if (i < c.join) open.push(d);
-    else {
-      const k = patternAt(role, c.parity, d);
-      days[d] = k === "R" && reds.has(weekOf(d)) ? "Y" : k; // สัปดาห์นั้นได้แดงไปแล้วก่อนเปลี่ยนวันหยุด
-    }
-    if (days[d] === "R") reds.add(weekOf(d));
-  });
-  for (const d of open) {
-    days[d] = reds.has(weekOf(d)) ? "Y" : "R";
-    reds.add(weekOf(d));
+/** ปรับผลที่ได้ทีละคู่: เปลี่ยนตาราง 2 คนพร้อมกันโดยคนอื่นคงเดิม ทำซ้ำจนไม่ดีขึ้น (ใช้กับเดือนที่ค้นทั้งหมดไม่ไหว) */
+function improve(start: { cost: number; picks: Cand[] }, lists: Cand[][], n: number): { cost: number; picks: Cand[] } {
+  const full = (2 ** n - 1) >>> 0;
+  let { cost: bestCost } = start;
+  let picks = [...start.picks];
+  for (let again = true, round = 0; again && round < 6; round++) {
+    again = false;
+    for (let x = 0; x < lists.length; x++)
+      for (let y = x + 1; y < lists.length; y++) {
+        let D = 0, A = 0, N1 = 0, N2 = 0, base = 0;
+        picks.forEach((c, i) => {
+          if (i === x || i === y) return;
+          D |= c.D;
+          A |= c.A;
+          N2 |= N1 & c.N;
+          N1 |= c.N;
+          base += c.cost;
+        });
+        let better: [Cand, Cand] | null = null;
+        const minY = lists[y][0].cost;
+        for (const a of lists[x]) {
+          if (base + a.cost + minY >= bestCost) break;
+          const aD = D | a.D, aA = A | a.A, aN2 = N2 | (N1 & a.N), aN1 = N1 | a.N;
+          for (const b of lists[y]) {
+            const c = base + a.cost + b.cost;
+            if (c >= bestCost) break;
+            const n1 = aN1 | b.N;
+            const noA = full & ~(aA | b.A);
+            const bad = popcount(full & ~(aD | b.D)) + popcount(full & ~n1) + popcount(noA & n1 & ~(aN2 | (aN1 & b.N)));
+            const total = c + GAP_COST * bad + 0.4 * popcount(noA);
+            if (total < bestCost - 1e-9) {
+              bestCost = total;
+              better = [a, b];
+            }
+          }
+        }
+        if (better) {
+          picks = [...picks];
+          [picks[x], picks[y]] = better;
+          again = true;
+        }
+      }
   }
-  return days;
+  return { cost: bestCost, picks };
+}
+
+/**
+ * ใส่สีวันหยุด: สัปดาห์ (จ–อา) ละ 1 แดง · วันหยุดที่แทรกเพิ่มเพื่อเปลี่ยนวันหยุดต้นเดือน = เหลือง
+ * แต่ทั้งเดือนต้องมีแดงไม่น้อยกว่าจำนวนสัปดาห์เต็ม (กรณีสัปดาห์แรกคาบเกี่ยวและได้แดงไปตั้งแต่เดือนก่อน)
+ */
+function painter(inp: RotationInput, id: string, role: RoleKey) {
+  const { dates } = inp;
+  const kept = dates.map((d) => inp.kept[id]?.[d]);
+  const week = dates.map(weekOf);
+  const pattern = [0, 1].map((parity) => dates.map((d) => patternAt(role, parity, d)));
+  const pastReds = Object.entries(inp.history[id] ?? {}).filter(([, k]) => k === "R").map(([d]) => weekOf(d));
+  return (c: Pick<Cand, "seq" | "join" | "parity">): Kind[] => {
+    const days: Kind[] = [];
+    const reds = new Set(pastReds);
+    const open: number[] = [];
+    const extra: number[] = []; // เหลืองที่มาจากกฎสัปดาห์ละ 1 แดง (เปลี่ยนกลับเป็นแดงได้)
+    for (let i = 0; i < dates.length; i++) {
+      const k = kept[i];
+      if (i < c.join && k) days[i] = k;
+      else if (c.seq[i] !== "O") days[i] = c.seq[i] as Kind;
+      else if (i < c.join) open.push(i);
+      else {
+        const p = pattern[c.parity][i];
+        days[i] = isWork(p) ? "Y" : p; // วันทำงานที่เปลี่ยนเป็นหยุดเพื่อให้เหลืองครบ
+        if (p === "R" && reds.has(week[i])) {
+          days[i] = "Y"; // สัปดาห์นั้นได้แดงไปแล้วก่อนเปลี่ยนวันหยุด
+          extra.push(i);
+        }
+      }
+      if (days[i] === "R") reds.add(week[i]);
+    }
+    for (const i of open) {
+      if (reds.has(week[i])) {
+        days[i] = "Y";
+        extra.push(i);
+      } else days[i] = "R";
+      reds.add(week[i]);
+    }
+    let short = Math.floor(dates.length / 7) - days.filter((k) => k === "R").length;
+    for (const i of extra) if (short-- > 0) days[i] = "R";
+    return days;
+  };
 }
 
 export function planRotation(inp: RotationInput): RotationResult {
@@ -322,16 +446,19 @@ export function planRotation(inp: RotationInput): RotationResult {
   const notes: string[] = [];
 
   // ค้นหารอบแรกแบบเร็ว ถ้าคนยังไม่ครบทุกวันค่อยเปิดทางเลือกเพิ่ม
-  let chosen: Cand[] | null = null;
-  const all = people.map((p) => candidates(inp, p.id, roleOf(p.id), 500));
-  const empty = people.find((_, i) => !all[i].length);
-  if (empty) throw new Error(`จัดของ ${empty.name} ไม่ได้ เพราะกะที่กรอกไว้แล้วขัดกับกฎทำงานไม่เกิน ${MAX_RUN} วันติดกัน ลองเอาติ๊ก "เก็บกะที่กรอกไว้แล้ว" ออก`);
-  for (const limit of [40, 160, 500]) {
-    chosen = combine(all.map((l) => l.slice(0, limit)), dates.length);
-    const ok = chosen && dates.every((_, i) => !coverGap(...(["D", "A", "N"].map((k) => chosen!.filter((c) => c[k as "D"] & (1 << i)).length) as [number, number, number])));
-    if (ok) break;
+  let found: { cost: number; picks: Cand[] } | null = null;
+  const plain = people.map((p) => candidates(inp, p.id, roleOf(p.id), 160, false));
+  for (const [tweak, limit] of [[false, 40], [false, 160], [true, 1500]] as const) {
+    const lists = tweak ? people.map((p) => candidates(inp, p.id, roleOf(p.id), limit, true)) : plain;
+    const empty = people.find((_, i) => !lists[i].length);
+    if (empty) throw new Error(`จัดของ ${empty.name} ไม่ได้ เพราะกะที่กรอกไว้แล้วขัดกับกฎทำงานไม่เกิน ${MAX_RUN} วันติดกัน ลองเอาติ๊ก "เก็บกะที่กรอกไว้แล้ว" ออก`);
+    const quick = combine(lists.map((l) => l.slice(0, Math.min(limit, 160))), dates.length);
+    const got = quick && tweak ? improve(quick, lists, dates.length) : quick;
+    if (got && (!found || got.cost < found.cost)) found = got;
+    if (found && found.cost < YELLOW_COST) break; // คนครบและเหลืองเท่ากัน
   }
-  const grid = people.map((p, i) => paint(inp, p.id, roleOf(p.id), chosen![i]));
+  const chosen = found!.picks;
+  const grid = people.map((p, i) => Object.fromEntries(painter(inp, p.id, roleOf(p.id))(chosen[i]).map((k, x) => [dates[x], k])) as Days);
 
   const works = (i: number, d: string) => isWork(grid[i][d]) && !inp.leave?.has(`${people[i].id}|${d}`);
   const gapOf = (d: string, skip = -1) => {
@@ -383,13 +510,15 @@ export function planRotation(inp: RotationInput): RotationResult {
   });
 
   const count = (i: number, k: Kind) => dates.filter((d) => grid[i][d] === k).length;
+  const yellows = people.map((_, i) => count(i, "Y"));
+  if (new Set(yellows).size > 1) warnings.push(`หยุดเหลืองยังไม่เท่ากันทุกคน: ${people.map((p, i) => `${p.name} ${yellows[i]}`).join(" · ")} (มักเกิดจากกะที่กรอกไว้แล้ว ลองแก้หรือจัดใหม่ทั้งเดือน)`);
   return {
     plans: people.map((p, i) => ({
       id: p.id,
       name: p.name,
       role: roleOf(p.id),
       days: grid[i],
-      settled: dates[chosen![i].join] ?? null,
+      settled: dates[chosen[i].join] ?? null,
       red: count(i, "R"),
       yellow: count(i, "Y"),
       holiday: count(i, "H"),
