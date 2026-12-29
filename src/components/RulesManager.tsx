@@ -42,6 +42,11 @@ const META: Meta[] = [
   { group: "OT", key: "ot.rates", label: "อัตรา OT แยกประเภทพนักงาน (เท่าของค่าจ้างต่อชั่วโมง)", hint: `"ค่าเริ่มต้น" ใช้กับประเภทที่ไม่ได้ตั้งเฉพาะ · ${LAW}`, kind: "rates", source: "employment" },
   { group: "OT", key: "ot.min_minutes", label: "ไม่นับ OT ถ้าเกินเวลาเลิกกะไม่ถึง (แยกประเภทพนักงานได้)", unit: "นาที", hint: "ตามที่บริษัทเลือก (เกณฑ์นี้อาจถูกโต้แย้งได้ถ้าพนักงานทำงานจริงตามคำสั่ง และการตั้งต่างกันระหว่างลูกจ้างไทยกับต่างด้าวมีความเสี่ยง ปรึกษานักกฎหมายแรงงาน)", kind: "permin", source: "employment", min: 0, max: 240 },
   { group: "OT", key: "ot.round_minutes", label: "ปัดชั่วโมง OT ลงทีละ", unit: "นาที", hint: "", kind: "number", min: 1, max: 60 },
+  {
+    group: "OT", key: "ot.sunday_midnight", label: "กะวันเสาร์ทำต่อเลยเที่ยงคืน = OT วันอาทิตย์", kind: "fields",
+    hint: "ชั่วโมง OT หลัง 00:00 ของวันอาทิตย์คิดอัตรา \"OT วันหยุด\" (3 เท่า) ส่วนก่อนเที่ยงคืนเป็น OT วันทำงาน · ใส่รหัสหน่วยงานที่ใช้กฎนี้ (หน้าร้าน = SHOP5) คั่นด้วยจุลภาค · เว้นว่าง = ไม่ใช้",
+    fields: [{ k: "units", label: "รหัสหน่วยงานที่ใช้", max: 100, tag: "หน่วยงาน" }],
+  },
   { group: "OT", key: "ot.break_minutes", label: "หักเวลาพักเมื่อทำงานวันหยุด", unit: "นาที", hint: "", kind: "number", min: 0, max: 120 },
   { group: "OT", key: "ot.break_after_minutes", label: "ทำงานวันหยุดครบกี่นาทีจึงหักพัก", unit: "นาที", hint: "", kind: "number", min: 0, max: 720 },
   { group: "OT", key: "ot.holiday_normal_hours", label: "ชั่วโมงปกติของการทำงานวันหยุด (กะที่ไม่มีเวลา เช่น OFF)", unit: "ชั่วโมง", hint: "ส่วนที่เกินคิดอัตรา OT วันหยุด", kind: "number", min: 1, max: 12 },
@@ -80,7 +85,7 @@ const META: Meta[] = [
   { group: "Pull Operation", key: "pull.morning_to_hour", label: "กะเช้า: เวลาเข้างานถึง (รวมทั้งชั่วโมงนั้น)", unit: "นาฬิกา", hint: "เช่น 13 = เข้างานถึง 13:59 ยังเป็นกะเช้า หลังจากนั้นเป็นกะดึก", kind: "number", min: 0, max: 23 },
   {
     group: "แบบฟอร์มหน้าร้าน", key: "shop.shift_form", label: "ใบแจ้งตารางการปฏิบัติงาน (หน้าร้าน)", kind: "fields",
-    hint: "พิมพ์ที่ รายงาน → ใบแจ้งตารางกะ · รหัสกะที่แสดงเป็นตัวเลข เช่น STD1=1 (กะอื่นแสดงชั่วโมงเข้างาน)",
+    hint: "พิมพ์ที่ รายงาน → ใบแจ้งตารางกะ · รหัสกะที่แสดงเป็นตัวเลข เช่น STD1=8 (กะอื่นแสดงชั่วโมงเข้างาน)",
     fields: [
       { k: "company", label: "ชื่อบริษัท (กรอบบนสุด)", max: 200 },
       { k: "title", label: "ชื่อฟอร์ม", max: 200 },
@@ -88,7 +93,7 @@ const META: Meta[] = [
       { k: "signer_name", label: "ชื่อผู้ลงนาม (ในวงเล็บ)", max: 100 },
       { k: "signer_title", label: "ตำแหน่งผู้ลงนาม", max: 100 },
       { k: "signer_role", label: "คำท้ายเส้นลงนาม", max: 50 },
-      { k: "codes", label: "รหัสกะ = ตัวเลขในช่อง (คั่นด้วยจุลภาค เช่น STD1=1, STD2=2)", max: 300, codes: true },
+      { k: "codes", label: "รหัสกะ = ตัวเลขในช่อง (คั่นด้วยจุลภาค เช่น STD1=8)", max: 300, codes: true },
       { k: "legend", label: "หมายเหตุท้ายฟอร์ม", max: 300 },
     ],
   },

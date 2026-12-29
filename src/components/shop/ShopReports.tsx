@@ -96,7 +96,7 @@ export function ShiftPlanReport({ wh, ym }: { wh: string; ym: string }) {
         return {
           people: demo.previewShopPeople(),
           shifts: demo.previewShopShifts(days),
-          texts: parseShiftForm({ company: "บริษัท ตัวอย่าง จำกัด", title: "แบบแจ้งตารางการปฏิบัติงานพนักงาน", group: "ฝ่ายบริการลูกค้า", signer_name: "ผู้บังคับบัญชา ตัวอย่าง", signer_title: "ผู้จัดการ (ตัวอย่าง)", signer_role: "ผู้บังคับบัญชา", codes: { STD1: "1" }, legend: "กะ 2 (17.00 - 01.00 น.)    กะ 3 (01.00 - 08.00 น.)" }),
+          texts: parseShiftForm({ company: "บริษัท ตัวอย่าง จำกัด", title: "แบบแจ้งตารางการปฏิบัติงานพนักงาน", group: "ฝ่ายบริการลูกค้า", signer_name: "ผู้บังคับบัญชา ตัวอย่าง", signer_title: "ผู้จัดการ (ตัวอย่าง)", signer_role: "ผู้บังคับบัญชา", codes: { STD1: "8" }, legend: "กะ 2 (17.00 - 01.00 น.)    กะ 3 (01.00 - 08.00 น.)" }),
         };
       }
       const people = await fetchAll<ShopPerson>((f, t) =>
@@ -142,7 +142,7 @@ export function ShiftPlanReport({ wh, ym }: { wh: string; ym: string }) {
       items={rows.map((r) => ({ id: r.person.id, person: r.person, note: r.cells.every((c) => !c) ? "ยังไม่มีกะเดือนนี้" : "" }))}
       defaultAll
       printLabel={(n) => `พิมพ์ใบแจ้งตารางการปฏิบัติงาน ${n} คน (A4 แนวนอน)`}
-      hint="ตัวเลขในช่อง: รหัสกะที่ตั้งไว้ (เช่น 1 = กะปกติ) · กะอื่นแสดงชั่วโมงเข้างาน · - = วันหยุด · ว่าง = ยังไม่จัดกะ · แก้ข้อความหัวฟอร์ม/ผู้ลงนามได้ที่ ตั้งค่าตัวเลือก → กฎและอัตรา → แบบฟอร์มหน้าร้าน"
+      hint="ตัวเลขในช่อง: รหัสกะที่ตั้งไว้ (เช่น 8 = กะปกติ 08:00) · กะอื่นแสดงชั่วโมงเข้างาน · - = วันหยุด · ว่าง = ยังไม่จัดกะ · แก้ข้อความหัวฟอร์ม/ผู้ลงนามได้ที่ ตั้งค่าตัวเลือก → กฎและอัตรา → แบบฟอร์มหน้าร้าน"
       warn={noShift ? `${noShift} คนยังไม่มีกะในเดือนนี้ (จัดกะก่อนพิมพ์)` : ""}
       whole={(ids) => <ShiftPlanPages ym={ym} days={days} rows={rows.filter((r) => ids.includes(r.person.id))} texts={data.texts} />}
     />

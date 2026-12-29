@@ -11,7 +11,7 @@ import { saveMySignature } from "@/lib/my-signature";
 import { SignatureMark } from "./SignatureMark";
 import { SignaturePad } from "./SignaturePad";
 
-export function SignatureForm({ onSaved, secondary }: { onSaved: (s: Signature) => void; secondary: ReactNode }) {
+export function SignatureForm({ onSaved, onFailed, secondary }: { onSaved: (s: Signature) => void; onFailed?: () => void; secondary: ReactNode }) {
   const { profile, preview } = useApp();
   const { t } = useI18n();
   const [strokes, setStrokes] = useState<Pt[][]>([]);
@@ -29,6 +29,7 @@ export function SignatureForm({ onSaved, secondary }: { onSaved: (s: Signature) 
     } catch (e) {
       setErr(localizeError((e as Error).message ?? String(e), t));
       setBusy(false);
+      onFailed?.();
     }
   }
 

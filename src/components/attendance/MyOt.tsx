@@ -6,7 +6,7 @@ import { useApp } from "../AuthProvider";
 import { Badge, Card } from "../ui";
 import { otOf } from "@/lib/my-data";
 import { monthDates, todayIso } from "@/lib/shifts";
-import { APPROVAL, fmtHours, otBuckets, rateLabel, type OtRow } from "@/lib/ot";
+import { APPROVAL, fmtHours, otBuckets, otParts, rateLabel, type OtRow } from "@/lib/ot";
 import { useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
 
@@ -44,8 +44,7 @@ export function MyOt({ ym }: { ym: string }) {
           <li key={r.work_date} className="flex items-center gap-2 py-2 text-[14px]">
             <span className="w-24 shrink-0 font-semibold">{fmt.day(r.work_date)}</span>
             <span className="min-w-0 flex-1">
-              {Number(r.normal_hours) > 0 && `${rateLabel(Number(r.normal_rate))} ${t("common.hours", { n: fmtHours(Number(r.normal_hours)) })} `}
-              {Number(r.ot_hours) > 0 && `${rateLabel(Number(r.ot_rate))} ${t("common.hours", { n: fmtHours(Number(r.ot_hours)) })}`}
+              {otParts(r).map((p) => `${rateLabel(p.rate)} ${t("common.hours", { n: fmtHours(p.hours) })}`).join(" · ")}
             </span>
             <Badge tone={APPROVAL[r.approval].tone}>{t(`otap.${r.approval}` as MsgKey)}</Badge>
           </li>

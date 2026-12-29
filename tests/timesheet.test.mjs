@@ -1,7 +1,7 @@
 // ทดสอบการแปลงข้อมูลลงเวลา + OT เป็นแถวใบลงเวลา (ฟอร์ม MOU / คนไทย) ด้วยข้อมูลสมมติ
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY_WH, buildDays, dmy, formOf, formOfPerson, halfDays, halfFormHead, isHalfKind, isThaiLayout, hhmm, hrs, monthDays, parseForm, parsePeopleForms, periodLabel, personName, ratesFor, settingAt, totals, unmappedMouRates } from "../src/lib/timesheet.ts";
+import { EMPTY_WH, buildDays, dmy, formOf, formOfPerson, halfDays, halfFormHead, isHalfKind, isThaiLayout, hhmm, hrs, monthDays, needsSign, parseForm, parsePeopleForms, periodLabel, personName, ratesFor, settingAt, totals, unmappedMouRates } from "../src/lib/timesheet.ts";
 
 const U = "u1";
 const t = (d, hm) => `${d}T${hm}:00+07:00`;
@@ -170,4 +170,21 @@ test("หมายเหตุสาย N นาที (เฉพาะเมื
   const [b] = buildDays([d], [late], [], "2026-11-26", label, { lateNote: true });
   assert.equal(b.remark, "สาย 12 นาที");
   assert.equal(hhmm(b.inAt), "08:12");
+});
+
+test("หน้าร้าน เสาร์ 26/12/2026 กะ 15:00-23:00 ทำถึง 02:00: ช่อง 1.5 = 1 ชม. · ช่อง 3 = 2 ชม. · ช่วง OT 23:00-02:00 · มีลายเซ็น", () => {
+  const D = "2026-12-26";
+  const att = [{ work_date: D, shift_code: "G_2", shift_start: D + "T15:00:00+07:00", shift_end: D + "T23:00:00+07:00", first_in: D + "T14:50:00+07:00", last_out: "2026-12-27T02:04:00+07:00", leave_type: null, leave_period: null, status: "ok", late_min: 0 }];
+  const ot = (x) => [{ work_date: D, day_type: "normal", normal_hours: 0, normal_rate: null, ot_hours: 1, ot_rate: 1.5, sun_ot_hours: 2, sun_ot_rate: 3, approval: "approved", ...x }];
+  const [r] = buildDays([D], att, ot({}), "2026-12-29", (c) => c);
+  assert.deepEqual([r.workdayOt, r.holidayNormal, r.holidayOt], [1, 0, 2]);
+  assert.deepEqual([...r.byRate], [[1.5, 1], [3, 2]]);
+  assert.deepEqual([hhmm(r.normalFrom), hhmm(r.normalTo), hhmm(r.otFrom), hhmm(r.otTo)], ["15:00", "23:00", "23:00", "02:00"]);
+  assert.equal(needsSign(r), true);
+  // กะเลิกเที่ยงคืน: ทั้งหมดเป็นของวันอาทิตย์
+  const [s] = buildDays([D], att, ot({ ot_hours: 0, ot_rate: null }), "2026-12-29", (c) => c);
+  assert.deepEqual([s.workdayOt, s.holidayOt, needsSign(s)], [0, 2, true]);
+  // ยังไม่อนุมัติ = ไม่ใส่ แต่เตือน
+  const [p] = buildDays([D], att, ot({ ot_hours: 0, ot_rate: null, approval: "changed" }), "2026-12-29", (c) => c);
+  assert.deepEqual([p.holidayOt, p.otWaiting, needsSign(p)], [0, true, false]);
 });

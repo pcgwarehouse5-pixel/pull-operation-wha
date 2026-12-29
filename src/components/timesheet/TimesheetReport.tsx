@@ -29,7 +29,7 @@ type Data = { att: Att[]; ot: TsOt[]; people: TsPerson[]; form: TimesheetForm; f
 type Kind = TsKind;
 
 const ATT_COLS = "user_id,work_date,shift_code,shift_start,shift_end,first_in,last_out,leave_type,leave_period,status,late_min,employee_code,first_name_th,last_name_th,position";
-const OT_COLS = "user_id,work_date,day_type,normal_hours,normal_rate,ot_hours,ot_rate,approval";
+const OT_COLS = "user_id,work_date,day_type,normal_hours,normal_rate,ot_hours,ot_rate,sun_ot_hours,sun_ot_rate,approval";
 
 type SignRow = Signature & { user_id: string };
 const signMap = (rows: SignRow[]) => new Map<string, Signature>(rows.map((r) => [r.user_id, r]));

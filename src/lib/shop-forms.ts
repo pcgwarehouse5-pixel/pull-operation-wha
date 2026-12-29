@@ -144,7 +144,7 @@ export type ShiftFormTexts = {
   signer_name: string;
   signer_title: string;
   signer_role: string;
-  /** รหัสกะ → ข้อความในช่อง เช่น { STD1: "1" } */
+  /** รหัสกะ → ข้อความในช่อง เช่น { STD1: "8" } */
   codes: Record<string, string>;
   legend: string;
 };
@@ -175,7 +175,7 @@ export function parseLeaveForm(v: unknown): LeaveFormTexts {
 
 /**
  * ข้อความในช่องวันที่ของใบแจ้งตารางการปฏิบัติงาน
- * รหัสที่ตั้งไว้ (เช่น STD1 → "1") · กะอื่นแสดงชั่วโมงเข้างาน (11:00 → "11", 07:30 → "7.30") · วันหยุด/ไม่มีเวลา → "-" · ไม่มีตารางกะ → ว่าง
+ * รหัสที่ตั้งไว้ (เช่น STD1 → "8") · กะอื่นแสดงชั่วโมงเข้างาน (11:00 → "11", 07:30 → "7.30") · วันหยุด/ไม่มีเวลา → "-" · ไม่มีตารางกะ → ว่าง
  */
 export function shiftCell(code: string | null | undefined, startTime: string | null | undefined, codes: Record<string, string>): string {
   if (!code) return "";

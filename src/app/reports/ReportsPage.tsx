@@ -16,7 +16,7 @@ import { addMonths, currentMonth, monthDates, thaiMonthLabel, todayIso } from "@
 import { TimesheetReport } from "@/components/timesheet/TimesheetReport";
 import { LeaveFormReport, ShiftPlanReport } from "@/components/shop/ShopReports";
 import { useWhModule } from "@/lib/useUnitModule";
-import { DAY_TYPE, fmtHours, otBuckets, rateLabel, ratesOf, type TeamOtRow } from "@/lib/ot";
+import { DAY_TYPE, fmtHours, otBuckets, otTotal, rateLabel, ratesOf, type TeamOtRow } from "@/lib/ot";
 import { paidTimes, shiftWindowMin, type BreakRule } from "@/lib/ot-times";
 import { settingAt } from "@/lib/timesheet";
 import { useShiftDefs } from "@/lib/useShiftDefs";
@@ -310,7 +310,7 @@ function OtReport({ wh, whName, range, period }: { wh: string; whName: string; r
     const def = d.shift_code ? defs.get(d.shift_code) : undefined;
     const w = def?.working ? shiftWindowMin(d.work_date, def.start, def.end) : { start: null, end: null };
     return paidTimes(
-      { off: d.day_type !== "normal", firstIn: d.first_in, lastOut: d.last_out, shiftStart: w.start, shiftEnd: w.end, normalHours: Number(d.normal_hours), otHours: Number(d.ot_hours), counted: true },
+      { off: d.day_type !== "normal", firstIn: d.first_in, lastOut: d.last_out, shiftStart: w.start, shiftEnd: w.end, normalHours: Number(d.normal_hours), otHours: otTotal(d), counted: true },
       brk,
     );
   };

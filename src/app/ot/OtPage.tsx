@@ -13,7 +13,7 @@ import { shortDay, thaiTime } from "@/lib/format";
 import { isGlobal, type AppRole } from "@/lib/types";
 import { useApprovalRights } from "@/lib/useApprovalRights";
 import { addDays, todayIso } from "@/lib/shifts";
-import { APPROVAL, DAY_TYPE, fmtHours, otBuckets, rateLabel, type TeamOtRow } from "@/lib/ot";
+import { APPROVAL, DAY_TYPE, fmtHours, otBuckets, otParts, rateLabel, type TeamOtRow } from "@/lib/ot";
 
 type Filter = "waiting" | "approved" | "rejected" | "all";
 const key = (r: { user_id: string; work_date: string }) => `${r.user_id}|${r.work_date}`;
@@ -173,8 +173,10 @@ export default function OtPage() {
                           {shortDay(r.work_date)} · {DAY_TYPE[r.day_type]} · กะ {r.shift_code ?? "-"} · เข้า {thaiTime(r.first_in)} ออก {thaiTime(r.last_out)}
                         </span>
                         <span className="mt-1 flex flex-wrap gap-1.5">
-                          {Number(r.normal_hours) > 0 && <Badge tone="blue">{rateLabel(Number(r.normal_rate))}: {fmtHours(Number(r.normal_hours))} ชม.</Badge>}
-                          {Number(r.ot_hours) > 0 && <Badge tone="blue">{rateLabel(Number(r.ot_rate))}: {fmtHours(Number(r.ot_hours))} ชม.</Badge>}
+                          {otParts(r).map((p, i) => (
+                            <Badge key={i} tone="blue">{rateLabel(p.rate)}: {fmtHours(p.hours)} ชม.</Badge>
+                          ))}
+                          {Number(r.sun_ot_hours) > 0 && <span className="text-[13px] text-muted">หลังเที่ยงคืนเข้าวันอาทิตย์ {fmtHours(Number(r.sun_ot_hours))} ชม.</span>}
                         </span>
                         {(r.decided_by_name || r.note) && (
                           <span className="mt-1 block text-[13px] text-muted">

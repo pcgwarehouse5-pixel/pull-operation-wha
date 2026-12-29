@@ -61,8 +61,8 @@ test("แบบฟอร์มลางาน: คนที่ไม่มีใ
 });
 
 test("ใบแจ้งตารางการปฏิบัติงาน: รหัสที่ตั้ง → ตัวเลขกะ · กะอื่น → ชั่วโมงเข้างาน · วันหยุด → - · อาทิตย์", () => {
-  const codes = { STD1: "1" };
-  assert.equal(shiftCell("STD1", "08:00", codes), "1");
+  const codes = { STD1: "8" };
+  assert.equal(shiftCell("STD1", "08:00", codes), "8");
   assert.equal(shiftCell("WH_3", "10:00", codes), "10");
   assert.equal(shiftCell("GA-2", "07:30", codes), "7.30");
   assert.equal(shiftCell("GN_1", "06:00", codes), "6");

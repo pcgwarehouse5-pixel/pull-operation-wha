@@ -70,6 +70,7 @@ export const PREVIEW_EXTRA_OPTIONS: DropdownOption[] = [
   { id: "o9", category: "shift_type", value: "GN_5", label: "20:00-05:00", sort_order: 2, extra: { start_time: "20:00", end_time: "05:00", bg: "#3b82f6" }, is_active: true },
   { id: "o10", category: "shift_type", value: "OFF", label: "OFF", sort_order: 3, extra: { bg: "#ff0000" }, is_active: true },
   { id: "o10c", category: "shift_type", value: "GN_3", label: "13:00-22:00", sort_order: 3, extra: { bg: "#0aff27", text: "#fff", start_time: "13:00", end_time: "22:00" }, is_active: true },
+  { id: "o10d", category: "shift_type", value: "G_2", label: "15:00-23:00", sort_order: 3, extra: { bg: "#af77f3", text: "#fff", start_time: "15:00", end_time: "23:00" }, is_active: true },
   { id: "o10b", category: "shift_type", value: "OFFC", label: "OFF", sort_order: 3, extra: { bg: "#facc15", text: "#16204a", no_ot: true }, is_active: true },
   { id: "o11", category: "shift_type", value: "HOL", label: "นักขัตฤกษ์", sort_order: 4, extra: { bg: "#7c3aed" }, is_active: true },
   { id: "o8", category: "subcontractor_company", value: "บริษัทตัวอย่าง", label: "บริษัทตัวอย่าง", sort_order: 1, extra: {}, is_active: true },
@@ -219,6 +220,8 @@ export function previewAttendance(dates: string[], userId: string, today: string
   });
 }
 
+const previewSatShift = (d: string) => ({ shift_code: "G_2", first_in: `${d}T14:52:00+07:00`, last_out: new Date(new Date(`${d}T00:00:00+07:00`).getTime() + 26.1 * 3600_000).toISOString() });
+
 export function previewTeamAttendance(dates: string[], today: string) {
   const people = [["p1", "D0001", "ผู้ทดลอง", "หนึ่ง", "RT"], ["p2", "D0002", "ทดสอบ", null, "Checker"], ["preview-me", "DEMO01", "ผู้ใช้", "เดโม", "RT"], ["pe1", "D0011", "อีคอม", "เอ", "Picker Ecommerce"], ["pe2", "D0012", "แพ็ก", "บี", "Checker Ecommerce"], ["pe3", "D0013", "รายเดือน", "ซี", "Picker Ecommerce"]] as const;
   return people.flatMap(([id, code, first, nick, pos], k) =>
@@ -227,6 +230,7 @@ export function previewTeamAttendance(dates: string[], today: string) {
       // วันที่มี OT สมมติ: ออกงานหลังเลิก OT (เวลาในใบลงเวลาจึงตรงกับชั่วโมง)
       ...(r.first_in && dates[0] && previewOt(dates[0]).some((o) => o.user_id === id && o.work_date === r.work_date && o.approval === "approved") ? { last_out: `${r.work_date}T20:05:00+07:00` } : {}),
       status: k === 1 && r.status === "ok" && i % 3 === 0 ? "absent" : r.status,
+      ...(id === "p1" && dates[0] && r.work_date < today && previewOt(dates[0]).some((o) => "sun_ot_hours" in o && o.work_date === r.work_date) ? { ...previewSatShift(r.work_date), shift_start: `${r.work_date}T15:00:00+07:00`, shift_end: `${r.work_date}T23:00:00+07:00`, status: "ok" as const } : {}),
       employee_code: code, first_name_th: first, last_name_th: "ตัวอย่าง", nickname: nick, position: pos,
     })),
   );
@@ -316,6 +320,7 @@ type OtDay = "normal" | "OFF" | "HOL";
 type OtApproval = "pending" | "approved" | "changed" | "rejected";
 export function previewOt(from: string) {
   const ym = from.slice(0, 7);
+  const sat = String(28 - ((new Date(`${ym}-28T00:00:00Z`).getUTCDay() + 1) % 7)).padStart(2, "0"); // เสาร์สุดท้ายไม่เกินวันที่ 28
   const mk = (id: string, d: string, nh: number, nr: number | null, oh: number, or: number | null, dt: OtDay, ap: OtApproval) => ({
     user_id: id,
     work_date: `${ym}-${d}`,
@@ -340,6 +345,8 @@ export function previewOt(from: string) {
     mk("p1", "06", 8, 1, 2.5, 3, "OFF", "approved"),
     mk("p2", "03", 0, null, 1.5, 1.5, "normal", "pending"),
     mk("p2", "04", 0, null, 1, 1.5, "normal", "changed"),
+    // กะเสาร์ 15:00-23:00 ทำต่อถึง 02:00 วันอาทิตย์: 1.5 เท่า 1 ชม. + 3 เท่า 2 ชม. (หน้าร้าน · 0065)
+    { ...mk("p1", sat, 0, null, 1, 1.5, "normal", "approved"), ...previewSatShift(`${ym}-${sat}`), sun_ot_hours: 2, sun_ot_rate: 3 },
     // MOU (ใบลงเวลาฟอร์ม MOU): วันทำงาน 1.5 · วันหยุดประจำสัปดาห์ 2 และ 3
     ...[mk("preview-me", "02", 0, null, 3, 1.5, "normal", "approved"), mk("preview-me", "04", 0, null, 2, 1.5, "normal", "approved"), mk("preview-me", "06", 8, 2, 2, 3, "OFF", "approved"), mk("preview-me", "10", 0, null, 3, 1.5, "normal", "approved")].map((r) => ({ ...r, employee_code: "DEMO01", first_name_th: "ผู้ใช้", last_name_th: "ตัวอย่าง", nickname: "เดโม", position: "RT", employment_type: "mou" })),
   ];

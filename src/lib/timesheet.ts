@@ -27,6 +27,9 @@ export type TsOt = {
   normal_rate: number | null;
   ot_hours: number;
   ot_rate: number | null;
+  /** OT ของกะวันเสาร์ส่วนหลังเที่ยงคืน (วันอาทิตย์) → ช่อง OT วันหยุด */
+  sun_ot_hours?: number;
+  sun_ot_rate?: number | null;
   approval: string;
 };
 
@@ -153,16 +156,20 @@ export function buildDays(days: string[], att: TsAtt[], ot: TsOt[], today: strin
 
     // ชั่วโมง OT: นับเฉพาะที่อนุมัติแล้ว
     const approved = o?.approval === "approved";
-    if (o && !approved && (Number(o.normal_hours) > 0 || Number(o.ot_hours) > 0)) row.otWaiting = true;
+    const sun = Number(o?.sun_ot_hours) || 0;
+    if (o && !approved && (Number(o.normal_hours) > 0 || Number(o.ot_hours) > 0 || sun > 0)) row.otWaiting = true;
     if (o && approved) {
-      const add = (rate: number | null, h: number) => {
-        if (rate === null || !(h > 0)) return;
+      const add = (rate: number | null | undefined, h: number) => {
+        if (rate === null || rate === undefined || !(h > 0)) return;
         row.byRate.set(Number(rate), (row.byRate.get(Number(rate)) ?? 0) + h);
       };
       add(o.normal_rate, Number(o.normal_hours));
       add(o.ot_rate, Number(o.ot_hours));
-      if (o.day_type === "normal") row.workdayOt = Number(o.ot_hours) || 0;
-      else {
+      add(o.sun_ot_rate, sun);
+      if (o.day_type === "normal") {
+        row.workdayOt = Number(o.ot_hours) || 0;
+        row.holidayOt = sun; // หลังเที่ยงคืนวันเสาร์ = OT วันหยุด
+      } else {
         row.holidayNormal = Number(o.normal_hours) || 0;
         row.holidayOt = Number(o.ot_hours) || 0;
       }
@@ -178,7 +185,7 @@ export function buildDays(days: string[], att: TsAtt[], ot: TsOt[], today: strin
         shiftStart: a?.shift_start ?? null,
         shiftEnd: a?.shift_end ?? null,
         normalHours: approved ? Number(o!.normal_hours) || 0 : 0,
-        otHours: approved ? Number(o!.ot_hours) || 0 : 0,
+        otHours: approved ? (Number(o!.ot_hours) || 0) + sun : 0,
         counted: approved,
       },
       brk,

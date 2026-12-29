@@ -99,6 +99,8 @@ export type Profile = {
   line_id: string | null;
   /** path รูปพนักงานในที่เก็บ avatars (migration 0042) */
   avatar_url?: string | null;
+  /** คิด OT ไหม (ในทะเบียนพนักงาน) */
+  ot_eligible?: boolean;
   warehouse_id: string | null;
   role: AppRole;
   status: "active" | "resigned";

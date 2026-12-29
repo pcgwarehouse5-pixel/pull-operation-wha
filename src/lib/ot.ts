@@ -11,6 +11,9 @@ export type OtRow = {
   normal_rate: number | null;
   ot_hours: number;
   ot_rate: number | null;
+  /** OT ของกะวันเสาร์ส่วนที่เลยเที่ยงคืนเข้าวันอาทิตย์ (หน้าร้าน · 0065) */
+  sun_ot_hours?: number;
+  sun_ot_rate?: number | null;
   approval: "pending" | "changed" | "approved" | "rejected";
   decided_by_name: string | null;
   decided_at: string | null;
@@ -40,13 +43,20 @@ export const DAY_TYPE: Record<OtRow["day_type"], string> = { normal: "วัน�
 /** ป้ายอัตรา เช่น 1.5 → "OT 1.5" */
 export const rateLabel = (r: number) => `OT ${Number(r).toString()}`;
 
-/** รวมชั่วโมงแยกตามอัตรา (ชั่วโมงปกติวันหยุดใช้ normal_rate, ส่วนเกินใช้ ot_rate) */
-export function otBuckets(rows: Pick<OtRow, "normal_hours" | "normal_rate" | "ot_hours" | "ot_rate">[]): Map<number, number> {
+/** ชั่วโมงแต่ละช่วงของวันนั้น เรียงตามเวลา: ชั่วโมงปกติวันหยุด (normal_rate) · OT (ot_rate) · OT หลังเที่ยงคืนวันเสาร์ (sun_ot_rate) */
+export function otParts(r: Pick<OtRow, "normal_hours" | "normal_rate" | "ot_hours" | "ot_rate" | "sun_ot_hours" | "sun_ot_rate">): { rate: number; hours: number }[] {
+  return [[r.normal_rate, r.normal_hours], [r.ot_rate, r.ot_hours], [r.sun_ot_rate, r.sun_ot_hours]]
+    .filter(([rate, h]) => Number(h) > 0 && rate !== null && rate !== undefined)
+    .map(([rate, h]) => ({ rate: Number(rate), hours: Number(h) }));
+}
+
+/** ชั่วโมง OT หลังเลิกกะทั้งหมด (รวมส่วนหลังเที่ยงคืน) */
+export const otTotal = (r: { ot_hours: number; sun_ot_hours?: number }) => (Number(r.ot_hours) || 0) + (Number(r.sun_ot_hours) || 0);
+
+/** รวมชั่วโมงแยกตามอัตรา */
+export function otBuckets(rows: Parameters<typeof otParts>[0][]): Map<number, number> {
   const m = new Map<number, number>();
-  for (const r of rows) {
-    if (Number(r.normal_hours) > 0 && r.normal_rate !== null) m.set(Number(r.normal_rate), (m.get(Number(r.normal_rate)) ?? 0) + Number(r.normal_hours));
-    if (Number(r.ot_hours) > 0 && r.ot_rate !== null) m.set(Number(r.ot_rate), (m.get(Number(r.ot_rate)) ?? 0) + Number(r.ot_hours));
-  }
+  for (const r of rows) for (const p of otParts(r)) m.set(p.rate, (m.get(p.rate) ?? 0) + p.hours);
   return new Map([...m.entries()].sort((a, b) => a[0] - b[0]));
 }
 
