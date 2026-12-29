@@ -186,7 +186,7 @@ function OpenKind({ kinds, label, onKind }: { kinds: Kind[]; label: (k: Kind) =>
   ));
 }
 
-function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data: Data; ym: string; kind: Kind; pos: string; onKind: (k: Kind) => void; days: string[]; whTexts: WhTexts; lateNote: boolean }) {
+function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data: Data; ym: string; kind: Kind; pos: string; onKind: (k: Kind) => void; days: string[]; whTexts: WhTexts; /** หน้าร้าน: หมายเหตุสาย N นาที + ลายเซ็นช่องผู้ขอเบิกท้ายใบ */ lateNote: boolean }) {
   const { demo } = useApp();
   const opts = useOptions(["leave_type", "position"]);
   const leaveOpts = demo ? demo.PREVIEW_LEAVE_TYPES : opts.leave_type;
@@ -244,7 +244,7 @@ function Picker({ data, ym, kind, pos, onKind, days, whTexts, lateNote }: { data
     !isThaiLayout(kind) ? (
       <MouForm key={x.person.id} kind={kind} person={x.person} rows={x.rows} form={data.form} wh={whTexts} sign={data.signs.get(x.person.id)} />
     ) : (
-      <ThaiForm key={x.person.id} person={x.person} rows={x.rows} ym={ym} form={data.form} wh={whTexts} rates={ratesFor(data.rates, x.person.employment_type)} sign={data.signs.get(x.person.id)} />
+      <ThaiForm key={x.person.id} person={x.person} rows={x.rows} ym={ym} form={data.form} wh={whTexts} rates={ratesFor(data.rates, x.person.employment_type)} sign={data.signs.get(x.person.id)} signClaim={lateNote} />
     );
 
   // พิมพ์: ต่อใบทั้งหมดท้าย body แล้วซ่อนส่วนอื่นของแอประหว่างพิมพ์

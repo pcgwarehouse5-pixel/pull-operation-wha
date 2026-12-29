@@ -175,7 +175,7 @@ const THAI_W = [10.7, 11.1, 12, 11.1, 10.7, 60.8, 15.6, 16.7, 16, 14.9, 16.4];
 /** ความสูงแถวรายวัน: 30 วัน ≈ ฟอร์มตัวอย่าง (6.15 มม.) · 31 วันบีบเล็กน้อยให้พอดี 1 แผ่น · ครึ่งเดือนสูงเท่าฟอร์ม MOU */
 const rowH = (n: number) => (n <= 16 ? 7.3 : Math.min(6.2, 184.5 / Math.max(n, 1)));
 
-export function ThaiForm({ person, rows, ym, form, wh, rates, sign }: { sign?: Signature; person: TsPerson; rows: TsDay[]; ym: string; form: TimesheetForm; wh: WhTexts; rates: { workday: number | null; holiday_normal: number | null; holiday_ot: number | null } }) {
+export function ThaiForm({ person, rows, ym, form, wh, rates, sign, signClaim = false }: { sign?: Signature; /** หน้าร้าน: ใส่ลายเซ็นในช่อง "ผู้ขอเบิก/พนักงาน (1)" ท้ายใบด้วย (เฉพาะใบที่มี OT อนุมัติแล้ว) */ signClaim?: boolean; person: TsPerson; rows: TsDay[]; ym: string; form: TimesheetForm; wh: WhTexts; rates: { workday: number | null; holiday_normal: number | null; holiday_ot: number | null } }) {
   const sum = totals(rows);
   const f = form.thai;
   const [y, m] = ym.split("-").map(Number);
@@ -265,6 +265,7 @@ export function ThaiForm({ person, rows, ym, form, wh, rates, sign }: { sign?: S
         <div style={{ height: mm(5.9), borderTop: "1px solid #000" }} />
         <div className="ts-sign" style={{ height: mm(19.7) }}>
           <div style={{ width: mm(54.6) }}>
+            {sign && signClaim && rows.some(needsSign) && <SignatureMark sig={sign} w={40} h={9.5} label={`ลายเซ็นผู้ขอเบิก ${name}`} />}
             <span>({name})</span>
             <span>ผู้ขอเบิก/พนักงาน (1)</span>
           </div>
