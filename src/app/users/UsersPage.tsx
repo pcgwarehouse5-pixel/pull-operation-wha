@@ -10,7 +10,8 @@ import { api, errText, fetchAll, sb } from "@/lib/supabase";
 import { inScope } from "@/lib/view-scope";
 import { ROLES, ROLE_LABEL, ROLE_RANK, assignableRoles, fullName, isGlobal, type AppRole, type Profile, type Warehouse } from "@/lib/types";
 
-type Row = Profile & { extra: string[] };
+type Hr = { office: boolean } | null;
+type Row = Profile & { extra: string[]; hr: Hr };
 
 const ROLE_TONE: Record<AppRole, "slate" | "blue" | "green" | "amber" | "red"> = {
   employee: "slate",
@@ -53,15 +54,17 @@ export default function UsersPage() {
 
   const load = useCallback(async () => {
     if (demo) {
-      setRows(demo.PREVIEW_USERS.filter((p) => inScope(scope, p.warehouse_id)).map((p) => ({ ...p, extra: [] })));
+      setRows(demo.PREVIEW_USERS.filter((p) => inScope(scope, p.warehouse_id)).map((p, i) => ({ ...p, extra: [], hr: i === 2 ? { office: false } : null })));
       return;
     }
     try {
-      const [ps, uw] = await Promise.all([
+      const [ps, uw, hr] = await Promise.all([
         fetchAll<Profile>((from, to) => sb().from("profiles").select("*").order("employee_code").range(from, to)),
         fetchAll<{ user_id: string; warehouse_id: string }>((from, to) => sb().from("user_warehouses").select("user_id, warehouse_id").range(from, to)),
+        sb().from("hr_users").select("user_id, office_only"), // เห็นครบเฉพาะผู้ดูแลระบบสูงสุด (คนอื่นเห็นของตัวเอง)
       ]);
-      const all = ps.map((p) => ({ ...p, extra: uw.filter((x) => x.user_id === p.id).map((x) => x.warehouse_id) }));
+      const hrOf = new Map((hr.data ?? []).map((h: { user_id: string; office_only: boolean }) => [h.user_id, { office: h.office_only }]));
+      const all = ps.map((p) => ({ ...p, extra: uw.filter((x) => x.user_id === p.id).map((x) => x.warehouse_id), hr: hrOf.get(p.id) ?? null }));
       setRows(all.filter((r) => inScope(scope, r.warehouse_id) || r.extra.some((x) => inScope(scope, x))));
     } catch (e) {
       setErr(errText(e));
@@ -149,6 +152,7 @@ export default function UsersPage() {
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tone={ROLE_TONE[r.role]}>{ROLE_LABEL[r.role]}</Badge>
+                      {r.hr && <Badge tone="blue">สิทธิ์ HR</Badge>}
                       {r.status !== "active" && <Badge tone="red">ลาออก</Badge>}
                       {r.must_change_password && r.status === "active" && <Badge tone="amber">ยังไม่ตั้งรหัสใหม่</Badge>}
                     </div>
@@ -210,10 +214,13 @@ function AccessForm({ target, myRole, manageable, preview, onClose, onSaved }: {
   const [role, setRole] = useState<AppRole>(target.role);
   const [home, setHome] = useState(target.warehouse_id ?? "");
   const [extra, setExtra] = useState<string[]>(target.extra.filter((x) => manageable.some((w) => w.id === x)));
+  const [hr, setHr] = useState(!!target.hr);
+  const [office, setOffice] = useState(!!target.hr?.office);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const roles = assignableRoles(myRole);
   const multi = role === "supervisor" || role === "admin";
+  const canHr = myRole === "super_admin" && target.status === "active"; // ฐานข้อมูลตรวจซ้ำใน set_hr_access
 
   async function save() {
     if (!home && !isGlobal(role)) return setErr("กรุณาเลือกคลังหลัก");
@@ -228,6 +235,11 @@ function AccessForm({ target, myRole, manageable, preview, onClose, onSaved }: {
           p_extra: multi ? extra.filter((x) => x !== home) : [],
         });
         if (error) throw error;
+        const wantOffice = hr && office && role === "employee";
+        if (canHr && (hr !== !!target.hr || wantOffice !== !!target.hr?.office)) {
+          const { error: he } = await sb().rpc("set_hr_access", { p_user: target.id, p_hr: hr, p_office: wantOffice });
+          if (he) throw he;
+        }
       }
       await onSaved();
       onClose();
@@ -274,6 +286,21 @@ function AccessForm({ target, myRole, manageable, preview, onClose, onSaved }: {
                   </label>
                 ))}
             </div>
+          </fieldset>
+        )}
+        {canHr && (
+          <fieldset className="rounded-2xl p-3.5 ring-1 ring-line">
+            <legend className="px-1 text-[15px] font-semibold">สิทธิ์ HR</legend>
+            <label className="flex min-h-11 items-center gap-3">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" checked={hr} onChange={(e) => setHr(e.target.checked)} />
+              <span>กรอกและแก้วันหมดอายุเอกสาร MOU และรับคำตอบจากพนักงาน (ทุกคลังในหน่วยงาน)</span>
+            </label>
+            {hr && role === "employee" && (
+              <label className="mt-1 flex min-h-11 items-center gap-3">
+                <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" checked={office} onChange={(e) => setOffice(e.target.checked)} />
+                <span>เป็นบัญชี HR โดยเฉพาะ <span className="text-muted">(ไม่ลงเวลา ไม่แสดงในตารางกะ)</span></span>
+              </label>
+            )}
           </fieldset>
         )}
         {err && <Alert tone="error">{err}</Alert>}

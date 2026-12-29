@@ -10,19 +10,18 @@ import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { Button } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import { loadMySignature, setSignLater, signLater } from "@/lib/my-signature";
-import { noTimekeeping } from "@/lib/types";
 import { SignatureForm } from "./SignatureForm";
 
 const REOPEN_MS = 5 * 60_000;
 
 export function SignaturePrompt() {
-  const { profile, viewAs, preview, modules } = useApp();
+  const { profile, viewAs, preview, timekeeping, modules } = useApp();
   const { t } = useI18n();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const uid = profile.id;
-  const skip = !!viewAs || noTimekeeping(profile.role) || pathname === "/change-password";
+  const skip = !!viewAs || !timekeeping || pathname === "/change-password";
   const must = modules.includes("shop_forms") && profile.ot_eligible !== false;
 
   useEffect(() => {

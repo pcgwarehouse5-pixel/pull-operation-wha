@@ -23,6 +23,43 @@ function SummaryItem({ label, value, missing }: { label: string; value: string |
 }
 import { EMPLOYEE_FLAGS, ROLE_LABEL, ROLE_RANK, fullName, isGlobal, isManager, isManagerRole, type Employee, type Skill } from "@/lib/types";
 import { PhotoField } from "@/components/PhotoField";
+import { DOC_NAME, DOC_TYPES, docOf, docTone, isMou, leftText, loadMouReport, type MouPerson } from "@/lib/mou-docs";
+
+/** วันหมดอายุเอกสารของพนักงาน MOU (อ่านอย่างเดียว · HR แก้ที่หน้าเอกสาร MOU) */
+function MouDocsCard({ id }: { id: string }) {
+  const { demo } = useApp();
+  const [p, setP] = useState<MouPerson | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    loadMouReport(demo).then((list) => live && setP(list.find((x) => x.user_id === id) ?? null)).catch(() => live && setP(null));
+    return () => {
+      live = false;
+    };
+  }, [id, demo]);
+  if (!p) return null;
+  return (
+    <Card className="mb-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-brand">วันหมดอายุเอกสาร MOU</h2>
+        <Link href="/mou-docs" className="text-[14px] font-semibold text-brand underline">เปิดหน้าเอกสาร MOU</Link>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {DOC_TYPES.map((t) => {
+          const d = docOf(p, t);
+          return (
+            <div key={t} className="min-w-0 rounded-xl bg-paper px-3 py-2">
+              <dt className="text-[13px] text-muted">{DOC_NAME[t]}</dt>
+              <dd>
+                {d ? <Badge tone={docTone(d)}>{leftText(d.left)}</Badge> : <span className="text-muted">ยังไม่กรอก</span>}
+                {d && <span className="mt-1 block text-[13px]">{thaiDate(`${d.expires_on}T12:00:00+07:00`)}</span>}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </Card>
+  );
+}
 
 function toValues(e: Employee): EmployeeValues {
   return {
@@ -195,6 +232,8 @@ export default function EmployeePage({ id }: { id: string }) {
       </Card>
 
       {msg && <div className="mb-3"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+
+      {isMou(emp) && emp.status === "active" && <MouDocsCard id={emp.id} />}
 
       <Card className="mb-4">
         <h2 className="mb-3 text-lg font-bold text-brand">ข้อมูลพนักงาน</h2>

@@ -37,3 +37,18 @@ export type PreviewData = typeof import("./preview-data");
 export function loadPreviewData(): Promise<PreviewData> | null {
   return process.env.NODE_ENV === "development" ? import("./preview-data") : null;
 }
+
+// โหมดดูดีไซน์: จำลองสิทธิ์พิเศษ ?as=hr (HR ที่ลงเวลาด้วย) / hr_office (HR โดยเฉพาะ) / mou (พนักงาน MOU) / off
+const AS_KEY = "wha-preview-as";
+const AS = ["hr", "hr_office", "mou"] as const;
+export function previewAs(): (typeof AS)[number] | null {
+  if (process.env.NODE_ENV !== "development" || typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search).get("as");
+  try {
+    if (q === "off") sessionStorage.removeItem(AS_KEY);
+    else if (AS.some((x) => x === q)) sessionStorage.setItem(AS_KEY, q!);
+    return AS.find((x) => x === sessionStorage.getItem(AS_KEY)) ?? null;
+  } catch {
+    return AS.find((x) => x === q) ?? null;
+  }
+}

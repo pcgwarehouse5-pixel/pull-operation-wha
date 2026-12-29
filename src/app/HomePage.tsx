@@ -12,7 +12,7 @@ import { MySummary } from "@/components/home/MySummary";
 import { MyEcom } from "@/components/home/MyEcom";
 import { navFor, type NavItem } from "@/lib/nav";
 import { sb } from "@/lib/supabase";
-import { isGlobal, isSupervisorUp, noTimekeeping } from "@/lib/types";
+import { isGlobal, isSupervisorUp } from "@/lib/types";
 import { addDays, todayIso } from "@/lib/shifts";
 import { loadMyAttendance } from "@/lib/my-attendance";
 import type { AttendanceRow } from "@/lib/attendance";
@@ -21,16 +21,15 @@ import { shiftText, useShiftDefs } from "@/lib/useShiftDefs";
 import type { MsgKey } from "@/i18n/th";
 
 export default function HomePage() {
-  const { profile, warehouses, myWarehouseIds, demo, modules, loadingTeam, rtTeam, scope, viewAs } = useApp();
+  const { profile, warehouses, myWarehouseIds, demo, modules, loadingTeam, rtTeam, hr, timekeeping: timekeep, scope, viewAs } = useApp();
   const { t, fmt } = useI18n();
   const shiftDefs = useShiftDefs();
   const today = todayIso();
   const [row, setRow] = useState<AttendanceRow | null | undefined>(undefined);
   const [pending, setPending] = useState<{ leave: number; fix: number }>({ leave: 0, fix: 0 });
   const boss = isSupervisorUp(profile.role);
-  const timekeep = !noTimekeeping(profile.role); // ผู้จัดการฝ่ายขึ้นไปไม่ลงเวลา
   const mine = warehouses.filter((w) => myWarehouseIds.includes(w.id));
-  const items = navFor(profile.role, modules, loadingTeam, rtTeam).flatMap((g) => g.items).filter((i) => i.key !== "home" && i.key !== "attendance");
+  const items = navFor(profile.role, modules, loadingTeam, rtTeam, hr).flatMap((g) => g.items).filter((i) => i.key !== "home" && i.key !== "attendance");
 
   useEffect(() => {
     if (demo) {

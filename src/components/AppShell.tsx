@@ -8,6 +8,7 @@ import { useApp } from "./AuthProvider";
 import { Icon } from "./Icon";
 import { NotificationBell } from "./NotificationBell";
 import { AnnouncementPopup } from "./announcements/AnnouncementPopup";
+import { MouDocPrompt } from "./mou/MouDocPrompt";
 import { MistakePrompt } from "./mistakes/MistakePrompt";
 import { WarningPrompt } from "./warnings/WarningPrompt";
 import { SignaturePrompt } from "./signature/SignaturePrompt";
@@ -66,6 +67,7 @@ export function AppShell({
   back = "/",
   actions,
   minRole,
+  hrToo,
 }: {
   title: string;
   children: ReactNode;
@@ -76,12 +78,14 @@ export function AppShell({
   back?: string | null;
   actions?: ReactNode;
   minRole?: AppRole; // บทบาทขั้นต่ำที่เปิดหน้านี้ได้ (ข้อมูลยังถูกกันซ้ำด้วยกฎในฐานข้อมูล)
+  hrToo?: boolean; // ผู้ใช้สิทธิ์ HR เปิดได้ด้วย แม้บทบาทต่ำกว่า minRole
 }) {
-  const { profile, signOut, preview, modules, loadingTeam, rtTeam } = useApp();
+  const { profile, signOut, preview, modules, loadingTeam, rtTeam, hr } = useApp();
   const { t } = useI18n();
-  const allowed = !minRole || ROLE_RANK[profile.role] >= ROLE_RANK[minRole];
+  const allowed = !minRole || ROLE_RANK[profile.role] >= ROLE_RANK[minRole] || (!!hrToo && !!hr);
   const pathname = usePathname();
-  const groups = navFor(profile.role, modules, loadingTeam, rtTeam);
+  const groups = navFor(profile.role, modules, loadingTeam, rtTeam, hr);
+  const bottom = bottomKeys(profile.role, hr);
   const all = groups.flatMap((g) => g.items);
   const active = activeKey(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -171,8 +175,8 @@ export function AppShell({
 
       {/* แถบล่าง (มือถือ) */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/96 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden print:hidden" aria-label={t("common.menu")}>
-        <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${bottomKeys(profile.role).length + 1}, minmax(0, 1fr))` }}>
-          {bottomKeys(profile.role).map((k) => {
+        <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }}>
+          {bottom.map((k) => {
             const i = all.find((x) => x.key === k);
             if (!i) return null;
             const on = active === k;
@@ -244,6 +248,8 @@ export function AppShell({
       <MistakePrompt />
       {/* มีใบเตือน: อ่านแล้วเซ็นยอมรับ หรือไว้ทีหลัง (อยู่เหนือรายการทำงานผิดพลาด) */}
       <WarningPrompt />
+      {/* เอกสาร MOU ใกล้หมดอายุ: พนักงานตอบ HR ได้ในหน้าต่าง (อยู่เหนือใบเตือน ใต้ประกาศ) */}
+      <MouDocPrompt />
     </div>
   );
 }

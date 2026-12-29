@@ -17,7 +17,7 @@ import { parseForm, type TimesheetForm } from "@/lib/timesheet";
 import { TimesheetFormFields } from "./TimesheetFormFields";
 
 type Setting = { key: string; effective_from: string; value: unknown; note: string | null; created_at: string };
-type Kind = "number" | "quota" | "types" | "rates" | "steps" | "dilrules" | "date" | "time" | "tsform" | "permin" | "fields";
+type Kind = "number" | "quota" | "types" | "rates" | "steps" | "dilrules" | "date" | "time" | "tsform" | "permin" | "fields" | "days";
 type FieldDef = { k: string; label: string; max: number; codes?: boolean; tag?: string };
 type Opt = { value: string; label: string };
 type Meta = { key: string; label: string; unit?: string; hint: string; kind: Kind; min?: number; max?: number; source?: "leave" | "employment" | "position" | "warehouse"; group: string; fields?: FieldDef[] };
@@ -122,6 +122,11 @@ const META: Meta[] = [
   { group: "แจ้งเตือน", key: "notify.missing_in_minutes", label: "กะเริ่มแล้วกี่นาทียังไม่ลงเวลา จึงแจ้งเตือนพนักงาน", unit: "นาที", hint: "", kind: "number", min: 5, max: 240 },
   { group: "แจ้งเตือน", key: "notify.absent_streak_days", label: "ขาดงานติดต่อกันกี่วันทำงาน จึงแจ้งหัวหน้า/แอดมิน", unit: "วัน", hint: "เป็นการแจ้งให้ตรวจสอบเท่านั้น ไม่ได้ทำให้พ้นสภาพพนักงาน", kind: "number", min: 1, max: 14 },
   { group: "แจ้งเตือน", key: "notify.daily_hour", label: "เวลาส่งสรุปประจำวัน (ขาดงานติดต่อกัน / OT รออนุมัติ)", unit: "นาฬิกา", hint: "", kind: "number", min: 0, max: 23 },
+  { group: "เอกสาร MOU", key: "mou_docs.remind_days", label: "เริ่มเตือนก่อน Passport / VISA / Work permit หมดอายุ", unit: "วัน", hint: "พนักงานเห็นหน้าต่างเตือนเมื่อเปิดแอป และเริ่มอยู่ในสรุปของหัวหน้าคลังและ HR", kind: "number", min: 1, max: 365 },
+  { group: "เอกสาร MOU", key: "mou_docs.remind_days_report", label: "เริ่มเตือนก่อนครบกำหนดรายงานตัว 90 วัน", unit: "วัน", hint: "ช่วงวันที่ยื่นได้จริง ให้ HR ตรวจกับสำนักงานตรวจคนเข้าเมือง", kind: "number", min: 1, max: 89 },
+  { group: "เอกสาร MOU", key: "mou_docs.repeat_days", label: "เตือนซ้ำเมื่อเหลือ", unit: "วัน", hint: "ใส่ได้หลายค่า เช่น 30, 15 · เว้นว่าง = ไม่เตือนซ้ำ · คนที่ตอบ HR แล้วไม่เด้งซ้ำในรอบนี้", kind: "days", min: 1, max: 365 },
+  { group: "เอกสาร MOU", key: "mou_docs.popup_days", label: "แต่ละรอบเด้งเตือนกี่วัน", unit: "วัน", hint: "นับจากวันแรกที่พนักงานเห็น เด้งทุกครั้งที่เปิดแอป", kind: "number", min: 1, max: 30 },
+  { group: "เอกสาร MOU", key: "mou_docs.daily_days", label: "เหลือไม่เกินกี่วัน จึงเตือนทุกวันจนกว่า HR จะแก้วันใหม่", unit: "วัน", hint: "รวมเอกสารที่หมดแล้ว", kind: "number", min: 0, max: 60 },
 ];
 const GROUPS = [...new Set(META.map((m) => m.group))];
 
@@ -173,6 +178,8 @@ export function RulesManager() {
         return `${v} ${m.unit ?? ""}`;
       case "time":
         return `${v} ${m.unit ?? ""}`;
+      case "days":
+        return (v as number[]).length ? `${(v as number[]).join(" และ ")} ${m.unit ?? ""}` : "ไม่เตือนซ้ำ";
       case "date":
         return typeof v === "string" ? thaiDate(`${v}T12:00:00+07:00`) : "ยังไม่ตั้ง";
       case "types":
@@ -290,7 +297,7 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
     Object.fromEntries(options.map((t) => [t.value, String((current as Record<string, number> | undefined)?.[t.value] ?? "")])),
   );
   const [sel, setSel] = useState<string[]>(Array.isArray(current) && meta.kind === "types" ? (current as string[]) : []);
-  const [steps, setSteps] = useState(Array.isArray(current) && meta.kind === "steps" ? (current as number[]).join(", ") : "");
+  const [steps, setSteps] = useState(Array.isArray(current) && (meta.kind === "steps" || meta.kind === "days") ? (current as number[]).join(", ") : "");
   const [rates, setRates] = useState<Record<string, Record<string, string>>>(() => {
     const cur = (meta.kind === "rates" ? current : {}) as Rates;
     return Object.fromEntries(
@@ -341,6 +348,11 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
       case "steps": {
         const list = steps.split(/[,\s]+/).filter(Boolean).map(Number);
         if (!list.length || list.some((n) => !Number.isFinite(n) || n < 0 || n > 100000)) return "ใส่จำนวนเงินคั่นด้วยจุลภาค เช่น 300, 400, 500";
+        return list;
+      }
+      case "days": {
+        const list = [...new Set(steps.split(/[,\s]+/).filter(Boolean).map(Number))].sort((a, b) => b - a);
+        if (list.length > 5 || list.some((n) => !Number.isInteger(n) || n < (meta.min ?? 1) || n > (meta.max ?? 365))) return `ใส่จำนวนวัน ${meta.min}–${meta.max} คั่นด้วยจุลภาค ไม่เกิน 5 ค่า เช่น 30, 15`;
         return list;
       }
       case "rates": {
@@ -444,6 +456,11 @@ function EditSetting({ meta, current, options, leaveTypes, onClose, onSaved }: {
             </Field>
           ))}
         {meta.kind === "types" && options.map((t) => check(sel.includes(t.value), () => setSel(sel.includes(t.value) ? sel.filter((x) => x !== t.value) : [...sel, t.value]), t.label, t.value))}
+        {meta.kind === "days" && (
+          <Field label={`จำนวน${meta.unit ?? "วัน"} (คั่นด้วยจุลภาค)`} hint="เช่น 30, 15">
+            <input className={inputCls} value={steps} onChange={(e) => setSteps(e.target.value)} inputMode="numeric" />
+          </Field>
+        )}
         {meta.kind === "steps" && (
           <Field label="จำนวนเงินแต่ละขั้น (บาท) คั่นด้วยจุลภาค">
             <input className={inputCls} value={steps} onChange={(e) => setSteps(e.target.value)} placeholder="300, 400, 500" />

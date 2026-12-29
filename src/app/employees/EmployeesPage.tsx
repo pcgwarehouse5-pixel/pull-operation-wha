@@ -17,6 +17,7 @@ import { thaiDate } from "@/lib/format";
 import { inScope } from "@/lib/view-scope";
 import { usePhotoUrls } from "@/lib/photos";
 import { FramedPhoto } from "@/components/FramedPhoto";
+import { DOC_NAME, docTone, leftText, loadMouReport, type MouDoc } from "@/lib/mou-docs";
 
 const PAGE = 100;
 
@@ -27,7 +28,9 @@ function countSkills(list: { user_id: string }[]) {
 }
 
 export default function EmployeesPage() {
-  const { profile: me, warehouses, myWarehouseIds, scope, demo } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, scope, demo, modules } = useApp();
+  const [mouDocs, setMouDocs] = useState<Map<string, MouDoc[]>>(new Map());
+  const hasMou = modules.includes("pull"); // หน้าร้านไม่มีพนักงาน MOU
   const [rows, setRows] = useState<Employee[] | null>(null);
   const [skillCount, setSkillCount] = useState<Record<string, number>>({});
   const [gap, setGap] = useState<MissingKey | "any" | "">("");
@@ -67,6 +70,16 @@ export default function EmployeesPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปิดหน้า
     load();
   }, [load]);
+
+  // เอกสาร MOU ที่ถึงช่วงเตือน (โหลดแยก ผิดพลาดแล้วรายชื่อยังใช้ได้)
+  useEffect(() => {
+    if (!hasMou) return;
+    let live = true;
+    loadMouReport(demo).then((list) => live && setMouDocs(new Map(list.map((p) => [p.user_id, p.docs.filter((d) => d.due)])))).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [demo, hasMou]);
 
   const whCode = (id: string | null) => warehouses.find((w) => w.id === id)?.code ?? "-";
   const positions = useMemo(() => [...new Set((rows ?? []).map((r) => r.position).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "th")), [rows]);
@@ -222,6 +235,11 @@ export default function EmployeesPage() {
                 ล้างตัวกรองข้อมูลไม่ครบ ✕
               </button>
             )}
+            {mouDocs.size > 0 && (
+              <Link href="/mou-docs" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-[14px] font-semibold text-brand ring-1 ring-line hover:ring-brand/40">
+                <Icon name="clipboard" size={17} /> เอกสาร MOU ใกล้หมดอายุ {[...mouDocs.values()].filter((d) => d.length).length.toLocaleString("th-TH")} คน
+              </Link>
+            )}
             {canEdit && shown.length > 0 && (
               <Button size="sm" variant="ghost" className="ml-auto" onClick={exportCsv}>ส่งออก CSV ({shown.length})</Button>
             )}
@@ -264,6 +282,11 @@ export default function EmployeesPage() {
                       {(gaps.get(r.id)?.length ?? 0) > 0 && (
                         <span className="mt-0.5 block truncate text-[13px] font-semibold text-[#8a6500]">
                           ยังไม่กรอก: {gaps.get(r.id)!.map((k) => MISSING_LABEL[k]).join(", ")}
+                        </span>
+                      )}
+                      {r.status === "active" && (mouDocs.get(r.id)?.length ?? 0) > 0 && (
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {mouDocs.get(r.id)!.map((d) => <Badge key={d.type} tone={docTone(d)}>{DOC_NAME[d.type]} {leftText(d.left)}</Badge>)}
                         </span>
                       )}
                     </span>

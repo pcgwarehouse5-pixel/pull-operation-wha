@@ -14,6 +14,7 @@ import { fullName } from "@/lib/types";
 import { localizeError, useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
 import { PhotoField } from "@/components/PhotoField";
+import { MyMouDocsCard } from "@/components/mou/MyMouDocs";
 import { SignatureCard } from "@/components/signature/SignatureCard";
 
 export default function ProfilePage() {
@@ -79,6 +80,8 @@ export default function ProfilePage() {
       <div className="mb-4">
         <PhotoField userId={profile.id} path={profile.avatar_url ?? null} name={profile.nickname || profile.first_name_th} self readOnly={!!viewAs} demo={!!preview} onChange={() => void reload()} />
       </div>
+
+      <MyMouDocsCard />
 
       <SignatureCard />
 

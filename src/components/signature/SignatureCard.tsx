@@ -7,12 +7,11 @@ import { Alert, Button, Card } from "@/components/ui";
 import { localizeError, useI18n } from "@/i18n";
 import { loadMySignature, removeMySignature } from "@/lib/my-signature";
 import type { Signature } from "@/lib/signature";
-import { noTimekeeping } from "@/lib/types";
 import { SignatureForm } from "./SignatureForm";
 import { SignatureMark } from "./SignatureMark";
 
 export function SignatureCard() {
-  const { profile, viewAs, preview } = useApp();
+  const { profile, viewAs, preview, timekeeping } = useApp();
   const { t } = useI18n();
   const [sig, setSig] = useState<Signature | null | undefined>(undefined);
   const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
@@ -20,7 +19,7 @@ export function SignatureCard() {
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const uid = profile.id;
   // ดูในมุมมองพนักงาน: ลายเซ็นเป็นของส่วนตัว ไม่แสดง
-  const hidden = !!viewAs || noTimekeeping(profile.role);
+  const hidden = !!viewAs || !timekeeping;
 
   useEffect(() => {
     if (hidden) return;

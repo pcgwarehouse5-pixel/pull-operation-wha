@@ -18,6 +18,7 @@ const ICON: Record<string, IconName> = {
   leave_pending: "leave", leave_result: "leave", correction_pending: "clock", correction_result: "clock",
   schedule: "calendar", missing_in: "pin", missing_out: "pin", auto_check_in: "pin", absent_streak: "users", ot_pending: "ot", ecom: "calendar", ecom_off: "calendar",
   pull_booked: "users", pull_cancelled: "users", pull_source: "warehouse", pull_placed: "grid", pull_break: "clock", mistake: "alert", warning: "alert",
+  mou_doc: "clipboard", mou_doc_reply: "clipboard", mou_doc_summary: "clipboard",
 };
 const KINDS = new Set(Object.keys(ICON));
 

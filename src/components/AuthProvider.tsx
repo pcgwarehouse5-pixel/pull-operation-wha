@@ -4,11 +4,11 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, u
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { errText, sb } from "@/lib/supabase";
-import { isGlobal, type AppRole, type Profile, type Unit, type UnitModule, type Warehouse } from "@/lib/types";
+import { isGlobal, noTimekeeping, type AppRole, type Profile, type Unit, type UnitModule, type Warehouse } from "@/lib/types";
 import { setViewOnly } from "@/lib/view-only";
 import { applyView, canViewAs, type ViewAs, type ViewScope } from "@/lib/view-scope";
-import { seesLoadingScores, seesRtPerformance } from "@/lib/nav";
-import { loadPreviewData, previewRole, previewUnit, type PreviewData } from "@/lib/preview";
+import { seesLoadingScores, seesRtPerformance, type HrAccess } from "@/lib/nav";
+import { loadPreviewData, previewAs, previewRole, previewUnit, type PreviewData } from "@/lib/preview";
 import { Alert, Button, Loading } from "./ui";
 
 type AppCtx = {
@@ -20,6 +20,8 @@ type AppCtx = {
   modules: UnitModule[]; // เมนูเสริมที่หน่วยงานของฉันใช้ได้ เช่น "pull"
   loadingTeam: boolean; // เห็นเมนูคะแนนทีมโหลด (มีคะแนนแล้ว หรือเป็น Team Load ของคลัง 5)
   rtTeam: boolean; // เห็นเมนูผลงานรถยก (ตำแหน่ง RT คลัง 5 และ 32)
+  hr: HrAccess; // สิทธิ์ HR: กรอกวันหมดอายุเอกสาร MOU (null = ไม่มีสิทธิ์)
+  timekeeping: boolean; // ลงเวลา/อยู่ในตารางกะ (ไม่ใช่: ผู้จัดการฝ่ายขึ้นไป และบัญชี HR โดยเฉพาะ)
   // มุมมองของผู้ดูแลระบบสูงสุด (คนอื่นไม่มีผล)
   canSwitchView: boolean;
   allUnits: Unit[]; // ทุกหน่วยงาน ไม่กรองตามมุมมอง
@@ -94,7 +96,7 @@ const codeOf = (list: Warehouse[], p: Profile) => list.find((w) => w.id === p.wa
 
 const viewKey = (v: { viewUnit: Unit | null; viewAs: ViewAs | null }) => `${v.viewUnit?.id ?? "all"}|${v.viewAs?.profile.id ?? ""}`;
 
-type Loaded = { uid: string; profile: Profile | null; warehouses: Warehouse[]; myWarehouseIds: string[]; units: Unit[]; modules: UnitModule[]; hasLoadingScore: boolean; viewUnitId: string | null; viewAs: ViewAs | null };
+type Loaded = { uid: string; profile: Profile | null; warehouses: Warehouse[]; myWarehouseIds: string[]; units: Unit[]; modules: UnitModule[]; hasLoadingScore: boolean; hr: HrAccess; viewUnitId: string | null; viewAs: ViewAs | null };
 
 // ค่าที่ขึ้นต้นด้วย NEXT_PUBLIC_ ถูกฝังตอน build จึงรู้ได้ทันทีว่าตั้งค่าครบไหม
 const CONFIG_ERROR =
@@ -137,13 +139,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async (uid: string) => {
     const c = sb();
-    const [p, w, uw, un, md, ls] = await Promise.all([
+    const [p, w, uw, un, md, ls, hr] = await Promise.all([
       c.from("profiles").select("*").eq("id", uid).maybeSingle(),
       c.from("warehouses").select("*").order("code"),
       c.from("user_warehouses").select("warehouse_id").eq("user_id", uid),
       c.from("units").select("id, code, name, modules, is_default").order("code"),
       c.rpc("my_modules"),
       c.rpc("has_loading_score"), // ใช้แค่เลือกว่าจะโชว์เมนู ผิดพลาดก็ยังเข้าแอปได้
+      c.from("hr_users").select("office_only").eq("user_id", uid).maybeSingle(), // เหมือนกัน: ฐานข้อมูลตรวจสิทธิ์ซ้ำทุกครั้ง
     ]);
     const err = p.error || w.error || uw.error || un.error || md.error;
     if (err) throw err;
@@ -168,6 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       units,
       modules: (md.data ?? []) as UnitModule[],
       hasLoadingScore: ls.data === true,
+      hr: hr.data ? { office: hr.data.office_only === true } : null,
     });
   }, []);
 
@@ -252,7 +256,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [mustChange, pathname, router]);
 
   if (process.env.NODE_ENV === "development" && preview && !PUBLIC_PATHS.includes(pathname)) {
-    const me = preview.data.previewProfile(preview.role);
+    const as = previewAs();
+    const me = { ...preview.data.previewProfile(preview.role), ...(as === "mou" ? { employment_type: "mou" } : {}) };
+    const demoHr = as === "hr" || as === "hr_office" ? { office: as === "hr_office" } : null;
     // จำลองหน่วยงาน: ?unit=shop = คนหน้าร้าน (ไม่มี Pull) · ผู้ดูแลระบบสูงสุดเห็นทุกหน่วยงาน
     const unitId = previewUnit() === "shop" ? "preview-unit-shop" : "preview-unit-wha";
     const all = preview.role === "super_admin";
@@ -277,6 +283,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           modules: v.modules,
           loadingTeam: seesLoadingScores(v.profile.position, codeOf(whs, v.profile), false),
           rtTeam: seesRtPerformance(v.profile.position, codeOf(whs, v.profile)),
+          hr: v.viewAs ? null : demoHr,
+          timekeeping: !noTimekeeping(v.profile.role) && !demoHr?.office,
           canSwitchView: all && units.length > 1,
           allUnits: units,
           allWarehouses: whs,
@@ -334,6 +342,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         modules: viewed.modules,
         loadingTeam: seesLoadingScores(viewed.profile.position, codeOf(data.warehouses, viewed.profile), data.hasLoadingScore && !viewed.viewAs),
         rtTeam: seesRtPerformance(viewed.profile.position, codeOf(data.warehouses, viewed.profile)),
+        hr: viewed.viewAs ? null : data.hr,
+        timekeeping: !noTimekeeping(viewed.profile.role) && !(data.hr?.office && !viewed.viewAs),
         canSwitchView: data.profile.role === "super_admin" && data.units.length > 1,
         allUnits: data.units,
         allWarehouses: data.warehouses,

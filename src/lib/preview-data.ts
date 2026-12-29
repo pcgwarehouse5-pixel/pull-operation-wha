@@ -1,7 +1,7 @@
 // ข้อมูลสมมติของโหมดดูดีไซน์ (ไม่ใช่ข้อมูลพนักงานจริง) โหลดเฉพาะตอน npm run dev
 import type { AppRole, AuditLog, DropdownOption, Employee, HeadcountBudget, Profile, Skill, Unit, Warehouse } from "./types";
 import { patternAt } from "./shift-rotation.ts";
-import { addMonths, currentMonth } from "./shifts.ts";
+import { addMonths, currentMonth, todayIso } from "./shifts.ts";
 
 // ข้อมูลสมมติทั้งหมด (ไม่ใช่ข้อมูลพนักงานจริง)
 const W5 = "preview-wh-5";
@@ -21,7 +21,7 @@ export const PREVIEW_WAREHOUSES: Warehouse[] = [
 const base = { title: null, last_name_th: "ตัวอย่าง", position: null, department: null, employment_type: "monthly_employee", phone: null, line_id: null, status: "active" as const, created_at: "2026-11-01T00:00:00Z" };
 
 export const PREVIEW_USERS: Profile[] = [
-  { ...base, id: "p1", employee_code: "D0001", first_name_th: "ผู้ทดลอง", nickname: "หนึ่ง", position: "RT", warehouse_id: W5, role: "employee", must_change_password: true },
+  { ...base, id: "p1", employee_code: "D0001", first_name_th: "ผู้ทดลอง", nickname: "หนึ่ง", position: "RT", employment_type: "mou", warehouse_id: W5, role: "employee", must_change_password: true },
   { ...base, id: "p2", employee_code: "D0002", first_name_th: "ทดสอบ", nickname: null, position: "Checker", warehouse_id: W5, role: "supervisor", must_change_password: false },
   { ...base, id: "p3", employee_code: "D0003", first_name_th: "สมมติ", nickname: "สาม", position: "Admin คลัง", warehouse_id: W32, role: "admin", must_change_password: false },
   { ...base, id: "p5", employee_code: "D0005", first_name_th: "หน้าร้าน", nickname: "ห้า", position: "พนักงาน", warehouse_id: "preview-wh-5s", role: "employee", must_change_password: false },
@@ -537,4 +537,37 @@ export function previewRtPerformance(role: AppRole) {
       : [],
     tasks: isRt ? ["นับ Stock", "จัดเรียงสินค้าใน Location", "ทำความสะอาดพื้นที่", "ทำ Dummy"] : [], pendingOff: isRt ? 0 : 3,
   };
+}
+
+// เอกสารพนักงาน MOU สมมติ (ไม่ใช่ข้อมูลจริง) · วันที่นับจากวันนี้ ให้เห็นครบทุกสถานะ
+type MDoc = import("./mou-docs").MouDoc;
+const mouDay = (n: number) => new Date(Date.parse(`${todayIso()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const mouDoc = (type: MDoc["type"], left: number, reply: MDoc["reply"] = null): MDoc => ({
+  type, left, expires_on: mouDay(left), due: left <= (type === "report90" ? 30 : 60), reply, replied_at: reply ? `${mouDay(-1)}T03:00:00Z` : null,
+});
+const mouPerson = (id: string, name: string, nickname: string | null, position: string, warehouse_id: string, docs: MDoc[]): import("./mou-docs").MouPerson => ({
+  user_id: id, employee_code: `DM${id.slice(2).padStart(3, "0")}`, first_name_th: name, last_name_th: null, nickname, position, warehouse_id, docs,
+});
+let mouPeople = [
+  mouPerson("p1", "ผู้ทดลอง ตัวอย่าง", "หนึ่ง", "RT", W5, [mouDoc("passport", 800), mouDoc("visa", 25), mouDoc("work_permit", 6), mouDoc("report90", 40)]),
+  mouPerson("mo1", "MR. SAMPLE ONE", "วัน", "Team Load", W5, [mouDoc("passport", 412), mouDoc("visa", 45), mouDoc("work_permit", 45), mouDoc("report90", 12, "ask_hr")]),
+  mouPerson("mo2", "MS. SAMPLE TWO", null, "OP", W5, [mouDoc("passport", -3), mouDoc("visa", 210), mouDoc("work_permit", 210), mouDoc("report90", 71)]),
+  mouPerson("mo3", "MR. SAMPLE LONGNAME THREE", "สาม", "OP", W32, [mouDoc("passport", 900), mouDoc("visa", 5, "renewed"), mouDoc("work_permit", 0), mouDoc("report90", 28)]),
+  mouPerson("mo4", "MR. SAMPLE FOUR", null, "พ่อบ้าน", W32, []),
+  mouPerson("mo5", "MS. SAMPLE FIVE", "ห้า", "CT", W5, [mouDoc("passport", 300)]),
+  mouPerson("mo6", "MR. SAMPLE SIX", null, "Team Load", W5, [mouDoc("passport", 1200), mouDoc("visa", 380), mouDoc("work_permit", 380), mouDoc("report90", 66)]),
+];
+export const previewMouPeople = () => mouPeople;
+export function previewSaveMouDocs(id: string, docs: Partial<Record<MDoc["type"], string | null>>) {
+  mouPeople = mouPeople.map((p) => {
+    if (p.user_id !== id) return p;
+    const keep = p.docs.filter((d) => !(d.type in docs));
+    const set = Object.entries(docs).filter(([, v]) => v).map(([k, v]) => mouDoc(k as MDoc["type"], Math.round((Date.parse(v!) - Date.parse(todayIso())) / 86_400_000)));
+    return { ...p, docs: [...keep, ...set] };
+  });
+}
+let myMouDocs = [mouDoc("report90", 12), mouDoc("visa", 45), mouDoc("passport", 412)].map((d) => ({ ...d, popup: d.due }));
+export const previewMyMouDocs = () => myMouDocs;
+export function previewReplyMouDoc(type: MDoc["type"], reply: NonNullable<MDoc["reply"]>) {
+  myMouDocs = myMouDocs.map((d) => (d.type === type ? { ...d, reply, popup: false, replied_at: new Date().toISOString() } : d));
 }

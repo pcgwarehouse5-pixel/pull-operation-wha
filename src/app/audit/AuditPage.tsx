@@ -27,6 +27,8 @@ const TABLE: Record<string, string> = {
   user_warehouses: "คลังที่ดูแล",
   dropdown_options: "ตัวเลือกตั้งค่า",
   employee_signatures: "ลายเซ็นพนักงาน",
+  mou_documents: "วันหมดอายุเอกสาร MOU",
+  hr_users: "สิทธิ์ HR",
 };
 
 const FIELD: Record<string, string> = {
@@ -47,6 +49,11 @@ const FIELD: Record<string, string> = {
   checkin_radius_m: "รัศมี Check In",
   latitude: "ละติจูด",
   longitude: "ลองจิจูด",
+  passport: "Passport",
+  visa: "VISA",
+  work_permit: "Work permit",
+  report90: "รายงานตัว 90 วัน",
+  office_only: "HR โดยเฉพาะ (ไม่ลงเวลา)",
 };
 
 const SKIP = new Set(["updated_at", "created_at", "id"]);
@@ -63,7 +70,7 @@ function changes(l: AuditLog): string {
 function subject(l: AuditLog): string {
   const d = l.new_data ?? l.old_data;
   if (!d) return "";
-  if (l.table_name === "profiles") return String(d.employee_code ?? "");
+  if (l.table_name === "profiles" || l.table_name === "mou_documents") return String(d.employee_code ?? "");
   if (l.table_name === "warehouses") return String(d.code ?? "");
   if (l.table_name === "dropdown_options") return `${d.category}: ${d.label}`;
   return "";
