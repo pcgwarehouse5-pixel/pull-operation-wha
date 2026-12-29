@@ -2,24 +2,16 @@
 // จำนวนวันที่เหลือและรอบเตือน คำนวณที่ฐานข้อมูลที่เดียว (เวลาไทย) หน้าเว็บแค่แสดง
 import type { PreviewData } from "./preview";
 import { sb } from "./supabase";
+import { DOC_TYPES, type DocType, type MouDoc, type MouPerson, type Reply } from "./mou-doc-types.ts";
 
-export type DocType = "passport" | "visa" | "work_permit" | "report90";
-export const DOC_TYPES: DocType[] = ["passport", "visa", "work_permit", "report90"];
-export const DOC_NAME: Record<DocType, string> = { passport: "Passport", visa: "VISA", work_permit: "Work permit", report90: "รายงานตัว 90 วัน" };
-export type Reply = "renewed" | "ask_hr";
+export * from "./mou-doc-types.ts";
+
 export const REPLY_TEXT: Record<Reply, string> = { renewed: "พนักงานแจ้งว่าต่อแล้ว", ask_hr: "ขอให้ HR ต่อให้ที่ออฟฟิศ HR" };
 
-/** left = เหลืออีกกี่วัน (ติดลบ = หมดแล้ว) · due = ถึงช่วงเตือนแล้ว */
-export type MouDoc = { type: DocType; expires_on: string; left: number; due: boolean; reply: Reply | null; replied_at: string | null };
 export type MyMouDoc = MouDoc & { popup: boolean };
-export type MouPerson = {
-  user_id: string; employee_code: string; first_name_th: string; last_name_th: string | null; nickname: string | null;
-  position: string | null; warehouse_id: string | null; docs: MouDoc[];
-};
 type Demo = PreviewData | null;
 
 export const isMou = (p: { employment_type?: string | null }) => p.employment_type === "mou";
-export const docOf = (p: Pick<MouPerson, "docs">, t: DocType) => p.docs.find((d) => d.type === t) ?? null;
 export const leftText = (n: number) => (n < 0 ? `หมดแล้ว ${-n} วัน` : n === 0 ? "หมดวันนี้" : `เหลือ ${n.toLocaleString("th-TH")} วัน`);
 
 export type Tone = "red" | "amber" | "green";

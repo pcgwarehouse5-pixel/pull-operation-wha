@@ -13,6 +13,7 @@ export const STYLE = {
   title: 6, // หัวข้อ: ตัวหนา ใหญ่
   wrap: 7, // ข้อความยาว ตัดบรรทัด
   bold: 8,
+  asText: 9, // ช่องชนิด "ข้อความ": Excel ไม่แปลงสิ่งที่พิมพ์ (กันสลับวัน/เดือน และเลข 0 หน้ารหัสหาย)
 } as const;
 
 export type XCell = string | number | null | { v: string | number; s?: number };
@@ -86,7 +87,7 @@ const stylesXml =
   `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>` +
   `<border><left style="thin"><color rgb="FFC8CFDD"/></left><right style="thin"><color rgb="FFC8CFDD"/></right><top style="thin"><color rgb="FFC8CFDD"/></top><bottom style="thin"><color rgb="FFC8CFDD"/></bottom><diagonal/></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="9">` +
+  `<cellXfs count="10">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` +
   `<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
@@ -96,6 +97,7 @@ const stylesXml =
   `<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>` +
   `<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>` +
+  `<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>` +
   `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 // ---------- zip แบบไม่บีบอัด ----------

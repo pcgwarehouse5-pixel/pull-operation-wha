@@ -3,6 +3,7 @@
 // ทะเบียนวันหมดอายุเอกสารพนักงาน MOU: เอกสารไหนของใครเหลืออีกกี่วัน เรียงจากด่วนสุด
 // HR กรอก/แก้ได้ · หัวหน้างาน/แอดมินเห็นเฉพาะคลังที่ดูแล · ผู้จัดการเห็นทุกคลัง (ฐานข้อมูลเป็นคนกัน · 0064)
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AuthProvider";
 import { Icon } from "@/components/Icon";
@@ -79,7 +80,15 @@ export default function MouDocsPage() {
 
   return (
     <AppShell title="เอกสาร MOU" minRole="supervisor" hrToo>
-      <PageHelper pose="docs" title="เอกสารพนักงาน MOU">
+      <PageHelper
+        pose="docs"
+        title="เอกสารพนักงาน MOU"
+        action={hr && (
+          <Link href="/mou-docs/import" className="inline-flex min-h-12 items-center gap-2 rounded-[14px] border-b-[3px] border-brand-deep bg-brand px-4 font-semibold text-white">
+            <Icon name="clipboard" size={20} /> กรอกหลายคนด้วย Excel
+          </Link>
+        )}
+      >
         {hr ? "กรอกวันหมดอายุ และแก้วันใหม่เมื่อพนักงานต่อเอกสารแล้ว ระบบจะเริ่มนับรอบเตือนให้ใหม่" : "ดูว่าเอกสารของใครเหลืออีกกี่วัน (กรอกและแก้ได้เฉพาะผู้ใช้สิทธิ์ HR)"}
       </PageHelper>
       {err && (
