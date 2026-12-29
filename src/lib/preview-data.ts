@@ -571,3 +571,27 @@ export const previewMyMouDocs = () => myMouDocs;
 export function previewReplyMouDoc(type: MDoc["type"], reply: NonNullable<MDoc["reply"]>) {
   myMouDocs = myMouDocs.map((d) => (d.type === type ? { ...d, reply, popup: false, replied_at: new Date().toISOString() } : d));
 }
+
+// รายงานใบเตือนสมมติ (ไม่ใช่ข้อมูลจริง) · วันที่นับจากวันนี้
+type WRow = import("./warning-report").WarningRow;
+const T1 = "RU-GE3 สูบบุหรี่นอกบริเวณที่กำหนด (ตัวอย่าง)";
+const T2 = "RU-GE9 นำโทรศัพท์เข้าพื้นที่ปฏิบัติงานโดยไม่ฝากไว้ที่จุดรับฝาก และใช้ระหว่างทำงาน (ตัวอย่าง)";
+const T3 = "RU-LD4 ไม่สวมอุปกรณ์ความปลอดภัย (ตัวอย่าง)";
+let warnNo = 1120;
+const warnRow = (code: string | null, name: string, nickname: string | null, position: string | null, warehouse_id: string | null, topic: string, ago: number, o: Partial<WRow> = {}): WRow => ({
+  id: `wr${--warnNo}`, user_id: warehouse_id ? `wp-${code}` : null, employee_code: code, name, nickname, position, warehouse_id, resigned: false, letter_no: warnNo, level: "verbal", level_no: 1,
+  topic, hr_code: topic === T1 ? "5.1.1.5" : topic === T3 ? "5.1.2" : "5.3.15", hr_detail: "ข้อความระเบียบ HR ตัวอย่าง ใช้ดูการจัดหน้าเท่านั้น", incident_date: mouDay(-ago - 1), issued_on: mouDay(-ago), acked_at: ago > 5 ? `${mouDay(-ago + 1)}T03:00:00Z` : null, ...o,
+});
+const warnRows = [
+  warnRow("DW001", "สมชาย ตัวอย่าง", "ชาย", "Team Load", W5, T2, 2, { level: "written", level_no: 2 }),
+  warnRow("DW001", "สมชาย ตัวอย่าง", "ชาย", "Team Load", W5, T2, 20),
+  warnRow("DW001", "สมชาย ตัวอย่าง", "ชาย", "Team Load", W5, T1, 41),
+  warnRow("DW002", "MR. SAMPLE LONGNAME TWO", null, "OP", W32, T3, 3),
+  warnRow("DW003", "สมหญิง ตัวอย่าง", "หญิง", "CT", W32, T2, 12, { resigned: true }),
+  warnRow("DW004", "มานะ ตัวอย่าง", null, "RT", W5, T1, 15),
+  warnRow("DW004", "มานะ ตัวอย่าง", null, "RT", W5, T1, 60),
+  warnRow(null, "พนักงานรับเหมา ตัวอย่าง", null, null, null, T3, 9),
+];
+export const previewWarningReport = (from: string, to: string): import("./warning-report").WarningReport => ({
+  synced_at: new Date().toISOString(), rows: warnRows.filter((r) => r.issued_on >= from && r.issued_on <= to),
+});

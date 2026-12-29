@@ -28,7 +28,7 @@ function countSkills(list: { user_id: string }[]) {
 }
 
 export default function EmployeesPage() {
-  const { profile: me, warehouses, myWarehouseIds, scope, demo, modules } = useApp();
+  const { profile: me, warehouses, myWarehouseIds, scope, demo, modules, hr } = useApp();
   const [mouDocs, setMouDocs] = useState<Map<string, MouDoc[]>>(new Map());
   const hasMou = modules.includes("pull"); // หน้าร้านไม่มีพนักงาน MOU
   const [rows, setRows] = useState<Employee[] | null>(null);
@@ -46,7 +46,8 @@ export default function EmployeesPage() {
   const [limit, setLimit] = useState(PAGE);
   const opts = useOptions(["employment_type"]);
   const canEdit = isManager(me.role);
-  const visibleWh = isGlobal(me.role) ? warehouses : warehouses.filter((w) => myWarehouseIds.includes(w.id));
+  const editable = (r: Employee) => canEdit && (isGlobal(me.role) || (!!r.warehouse_id && myWarehouseIds.includes(r.warehouse_id))); // หัวหน้าที่ช่วยงาน HR เห็นคลังอื่นด้วย แต่แก้ไม่ได้
+  const visibleWh = isGlobal(me.role) || hr ? warehouses : warehouses.filter((w) => myWarehouseIds.includes(w.id));
 
   const load = useCallback(async () => {
     if (demo) {
@@ -140,7 +141,7 @@ export default function EmployeesPage() {
   }
 
   return (
-    <AppShell title="ทะเบียนพนักงาน" wide minRole="supervisor">
+    <AppShell title="ทะเบียนพนักงาน" wide minRole="supervisor" hrToo>
       <PageHelper pose="team"
         title="ทะเบียนพนักงาน"
         action={
@@ -156,7 +157,7 @@ export default function EmployeesPage() {
           )
         }
       >
-        {canEdit ? "เพิ่ม แก้ไข ทักษะ และลาออก/คืนสภาพ" : "ดูรายชื่อพนักงานในคลังที่คุณดูแล"}
+        {canEdit ? "เพิ่ม แก้ไข ทักษะ และลาออก/คืนสภาพ" : hr ? "ดูข้อมูลพนักงานทุกคลัง (ดูอย่างเดียว ถ้าต้องแก้ให้แจ้งแอดมินคลัง)" : "ดูรายชื่อพนักงานในคลังที่คุณดูแล"}
       </PageHelper>
 
       {err && <div className="mb-3"><Alert tone="error">{err}</Alert></div>}
@@ -295,7 +296,7 @@ export default function EmployeesPage() {
                       {r.status !== "active" && <Badge tone="red">ลาออก{r.resigned_date ? ` ${thaiDate(r.resigned_date)}` : ""}</Badge>}
                     </span>
                   </Link>
-                  {canEdit && r.status === "active" && (
+                  {editable(r) && r.status === "active" && (
                     <button
                       type="button"
                       onClick={() => setResignOf(r)}

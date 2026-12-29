@@ -1,4 +1,5 @@
 -- ย้อนกลับ 0064 (เอกสาร MOU + สิทธิ์ HR) · วันหมดอายุที่กรอกไว้จะหาย: สำรองด้วย node scripts/backup-db.mjs ก่อนทุกครั้ง
+-- ต้องถอด 0066 ก่อน (scripts/rollback/0066_hr_register_warnings_down.sql) เพราะ 0066 ใช้สิทธิ์ HR จากไฟล์นี้
 create or replace function public.run_jobs() returns jsonb
 language sql security definer set search_path = '' as $$
   select public.run_jobs_at(now());

@@ -236,7 +236,8 @@ test("งานเอกสารผิดพลาด ไม่ดึงงา�
 test("ถอด migration 0064 ได้สะอาด", async () => {
   const db = await base();
   await db.exec(`create table if not exists app_private.migrations (name text primary key)`);
-  await db.exec(fs.readFileSync(new URL("../scripts/rollback/0064_mou_documents_down.sql", import.meta.url), "utf8"));
+  // 0066 ใช้สิทธิ์ HR จาก 0064 จึงต้องถอดก่อน
+  for (const f of ["0066_hr_register_warnings_down", "0064_mou_documents_down"]) await db.exec(fs.readFileSync(new URL(`../scripts/rollback/${f}.sql`, import.meta.url), "utf8"));
   assert.ok((await rows(db, `select public.run_jobs() as r`))[0].r);
   assert.equal((await rows(db, `select proname from pg_proc where proname like '%mou_doc%' or proname like '%hr_%access%'`)).length, 0);
 });

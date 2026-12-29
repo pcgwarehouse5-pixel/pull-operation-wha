@@ -131,10 +131,10 @@ export default function EmployeePage({ id }: { id: string }) {
     load();
   }, [load]);
 
-  if (emp === undefined || !values) return <AppShell title="ข้อมูลพนักงาน" back="/employees" minRole="supervisor"><Loading /></AppShell>;
+  if (emp === undefined || !values) return <AppShell title="ข้อมูลพนักงาน" back="/employees" minRole="supervisor" hrToo><Loading /></AppShell>;
   if (emp === null)
     return (
-      <AppShell title="ข้อมูลพนักงาน" back="/employees" minRole="supervisor">
+      <AppShell title="ข้อมูลพนักงาน" back="/employees" minRole="supervisor" hrToo>
         <Alert tone="warning">ไม่พบพนักงานคนนี้ หรือคุณไม่มีสิทธิ์ดู</Alert>
       </AppShell>
     );
@@ -175,7 +175,7 @@ export default function EmployeePage({ id }: { id: string }) {
   }
 
   return (
-    <AppShell title={`${emp.first_name_th} · ${emp.employee_code}`} back="/employees" minRole="supervisor">
+    <AppShell title={`${emp.first_name_th} · ${emp.employee_code}`} back="/employees" minRole="supervisor" hrToo>
       <Card className="mb-4">
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">

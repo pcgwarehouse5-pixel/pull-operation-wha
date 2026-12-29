@@ -41,8 +41,9 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
     id: "staff",
     title: "พนักงาน",
     items: [
-      { key: "employees", href: "/employees", label: "ทะเบียนพนักงาน", desc: "ข้อมูล ทักษะ ลาออก นำเข้า Excel", icon: "users", minRole: "supervisor" },
+      { key: "employees", href: "/employees", label: "ทะเบียนพนักงาน", desc: "ข้อมูล ทักษะ ลาออก นำเข้า Excel", icon: "users", minRole: "supervisor", hrToo: true, short: "พนักงาน" },
       { key: "mou-docs", module: "pull", href: "/mou-docs", label: "เอกสาร MOU", desc: "วันหมดอายุ Passport VISA Work permit และรายงานตัว 90 วัน", icon: "clipboard", minRole: "supervisor", hrToo: true, short: "เอกสาร MOU" },
+      { key: "warnings", module: "pull", href: "/warnings", label: "สรุปใบเตือน", desc: "คลังไหน ใครได้ใบเตือนเรื่องอะไร กี่ใบ", icon: "alert", minRole: "super_admin", hrToo: true, short: "ใบเตือน" },
       { key: "shifts", href: "/shifts", label: "ตารางกะ", desc: "วางกะ ประกาศ นำเข้า/ส่งออก", icon: "calendar", minRole: "supervisor" },
       { key: "shifts-leads", href: "/shifts/leads", label: "ตารางกะหัวหน้าคลัง", desc: "แยกจากตารางกะปกติ แก้ได้เฉพาะผู้จัดการ", icon: "calendar", minRole: "supervisor" },
       { key: "team-attendance", href: "/attendance/team", label: "ติดตามการเข้างาน", desc: "มา/สาย/ขาด รายวัน สรุปรายเดือน อนุมัติแก้เวลา", icon: "clock", minRole: "supervisor", short: "การเข้างาน" },
@@ -108,7 +109,7 @@ export function navFor(role: AppRole, modules: readonly UnitModule[], loadingTea
 
 // ปุ่มบนแถบล่างของมือถือ (ที่เหลืออยู่ในปุ่ม "เมนู")
 export function bottomKeys(role: AppRole, hr: HrAccess = null): string[] {
-  if (hr?.office && ROLE_RANK[role] < 2) return ["home", "mou-docs", "notifications", "profile"];
+  if (hr?.office && ROLE_RANK[role] < 2) return ["home", "employees", "mou-docs", "warnings"];
   if (noTimekeeping(role)) return ["home", "shifts", "team-attendance", "leave-approvals"];
   return ROLE_RANK[role] >= 2 ? ["home", "attendance", "shifts", "team-attendance"] : ["home", "attendance", "leave", "my-shifts"];
 }
