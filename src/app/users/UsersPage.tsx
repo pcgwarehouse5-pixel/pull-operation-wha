@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AuthProvider";
 import { Alert, Badge, Button, Card, Empty, Field, Loading, Modal, inputCls } from "@/components/ui";
@@ -24,6 +24,20 @@ const ROLE_TONE: Record<AppRole, "slate" | "blue" | "green" | "amber" | "red"> =
   executive: "amber",
   super_admin: "red",
 };
+
+// "HR" ในช่องบทบาท = พนักงาน + สิทธิ์ HR แบบบัญชีออฟฟิศ (set_hr_access) ไม่ใช่บทบาทใหม่ในฐานข้อมูล จึงไม่กระทบลำดับอนุมัติลา/OT
+type Pick = AppRole | "hr";
+const HR_LABEL = "HR (ออฟฟิศ)";
+const HR_NOTE = "กรอกและแก้วันหมดอายุเอกสาร MOU และรับคำตอบจากพนักงานได้ทุกคลังในหน่วยงาน · ไม่ต้องลงเวลา ไม่แสดงในตารางกะ และไม่มีสิทธิ์อนุมัติลา/OT";
+const isHrOffice = (r: Row) => r.role === "employee" && !!r.hr?.office;
+const roleOf = (p: Pick): AppRole => (p === "hr" ? "employee" : p);
+const RoleOptions = ({ roles, withHr }: { roles: AppRole[]; withHr: boolean }) =>
+  roles.map((r) => (
+    <Fragment key={r}>
+      <option value={r}>{ROLE_LABEL[r]}</option>
+      {r === "employee" && withHr && <option value="hr">{HR_LABEL}</option>}
+    </Fragment>
+  ));
 
 export default function UsersPage() {
   const { profile: me, warehouses, allWarehouses, myWarehouseIds, scope, preview, demo } = useApp();
@@ -81,7 +95,7 @@ export default function UsersPage() {
     const s = q.trim().toLowerCase();
     if (s && !`${r.employee_code} ${r.first_name_th} ${r.last_name_th ?? ""} ${r.nickname ?? ""}`.toLowerCase().includes(s)) return false;
     if (wh && r.warehouse_id !== wh && !r.extra.includes(wh)) return false;
-    if (role && r.role !== role) return false;
+    if (role === "hr" ? !r.hr : role && (r.role !== role || isHrOffice(r))) return false;
     if (pendingOnly && !r.must_change_password) return false;
     return true;
   });
@@ -118,9 +132,7 @@ export default function UsersPage() {
           </select>
           <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value)} aria-label="บทบาท">
             <option value="">ทุกบทบาท</option>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>{ROLE_LABEL[r]}</option>
-            ))}
+            <RoleOptions roles={ROLES} withHr={me.role === "super_admin"} />
           </select>
         </div>
         <label className="mt-3 flex min-h-11 items-center gap-2 text-[15px]">
@@ -151,8 +163,8 @@ export default function UsersPage() {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone={ROLE_TONE[r.role]}>{ROLE_LABEL[r.role]}</Badge>
-                      {r.hr && <Badge tone="blue">สิทธิ์ HR</Badge>}
+                      {isHrOffice(r) ? <Badge tone="blue">{HR_LABEL}</Badge> : <Badge tone={ROLE_TONE[r.role]}>{ROLE_LABEL[r.role]}</Badge>}
+                      {r.hr && !isHrOffice(r) && <Badge tone="blue">+ สิทธิ์ HR</Badge>}
                       {r.status !== "active" && <Badge tone="red">ลาออก</Badge>}
                       {r.must_change_password && r.status === "active" && <Badge tone="amber">ยังไม่ตั้งรหัสใหม่</Badge>}
                     </div>
@@ -200,8 +212,9 @@ export default function UsersPage() {
           manageable={manageable}
           preview={preview}
           onClose={() => setCreating(false)}
-          onDone={async (code) => {
+          onDone={async (code, hrError) => {
             setNotice(`เพิ่มผู้ใช้ ${code} แล้ว เข้าครั้งแรกด้วยรหัสผ่านเริ่มต้น และต้องตั้งรหัสใหม่`);
+            setErr(hrError ? `เพิ่มบัญชี ${code} แล้ว แต่ยังไม่ได้สิทธิ์ HR (${hrError}) ให้กดปุ่ม "สิทธิ์" ของคนนี้ แล้วเลือกบทบาท ${HR_LABEL}` : "");
             await load();
           }}
         />
@@ -211,11 +224,11 @@ export default function UsersPage() {
 }
 
 function AccessForm({ target, myRole, manageable, preview, onClose, onSaved }: { target: Row; myRole: AppRole; manageable: Warehouse[]; preview: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
-  const [role, setRole] = useState<AppRole>(target.role);
+  const [pick, setPick] = useState<Pick>(isHrOffice(target) ? "hr" : target.role);
+  const role = roleOf(pick);
   const [home, setHome] = useState(target.warehouse_id ?? "");
   const [extra, setExtra] = useState<string[]>(target.extra.filter((x) => manageable.some((w) => w.id === x)));
-  const [hr, setHr] = useState(!!target.hr);
-  const [office, setOffice] = useState(!!target.hr?.office);
+  const [hrToo, setHrToo] = useState(!!target.hr && !isHrOffice(target)); // ทำงานคลังตามปกติ และช่วยงาน HR ด้วย
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const roles = assignableRoles(myRole);
@@ -235,7 +248,8 @@ function AccessForm({ target, myRole, manageable, preview, onClose, onSaved }: {
           p_extra: multi ? extra.filter((x) => x !== home) : [],
         });
         if (error) throw error;
-        const wantOffice = hr && office && role === "employee";
+        const wantOffice = pick === "hr";
+        const hr = wantOffice || hrToo;
         if (canHr && (hr !== !!target.hr || wantOffice !== !!target.hr?.office)) {
           const { error: he } = await sb().rpc("set_hr_access", { p_user: target.id, p_hr: hr, p_office: wantOffice });
           if (he) throw he;
@@ -253,12 +267,11 @@ function AccessForm({ target, myRole, manageable, preview, onClose, onSaved }: {
     <Modal title={`สิทธิ์ของ ${target.first_name_th} (${target.employee_code})`} onClose={onClose}>
       <div className="space-y-4">
         <Field label="บทบาท">
-          <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as AppRole)}>
-            {roles.map((r) => (
-              <option key={r} value={r}>{ROLE_LABEL[r]}</option>
-            ))}
+          <select className={inputCls} value={pick} onChange={(e) => setPick(e.target.value as Pick)}>
+            <RoleOptions roles={roles} withHr={canHr} />
           </select>
         </Field>
+        {pick === "hr" && <Alert tone="info">{HR_NOTE}</Alert>}
         {isGlobal(role) && <Alert tone="info">{ROLE_LABEL[role]} เห็นและจัดการได้ทุกคลัง</Alert>}
         <Field label="คลังหลัก">
           <select className={inputCls} value={home} onChange={(e) => setHome(e.target.value)}>
@@ -288,19 +301,13 @@ function AccessForm({ target, myRole, manageable, preview, onClose, onSaved }: {
             </div>
           </fieldset>
         )}
-        {canHr && (
+        {canHr && pick !== "hr" && (
           <fieldset className="rounded-2xl p-3.5 ring-1 ring-line">
-            <legend className="px-1 text-[15px] font-semibold">สิทธิ์ HR</legend>
+            <legend className="px-1 text-[15px] font-semibold">ช่วยงาน HR ด้วย</legend>
             <label className="flex min-h-11 items-center gap-3">
-              <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" checked={hr} onChange={(e) => setHr(e.target.checked)} />
-              <span>กรอกและแก้วันหมดอายุเอกสาร MOU และรับคำตอบจากพนักงาน (ทุกคลังในหน่วยงาน)</span>
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" checked={hrToo} onChange={(e) => setHrToo(e.target.checked)} />
+              <span>กรอกและแก้วันหมดอายุเอกสาร MOU และรับคำตอบจากพนักงานได้ โดยยังทำงานตามบทบาทข้างบน <span className="text-muted">(คนที่ทำ HR อย่างเดียว ให้เลือกบทบาท {HR_LABEL})</span></span>
             </label>
-            {hr && role === "employee" && (
-              <label className="mt-1 flex min-h-11 items-center gap-3">
-                <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" checked={office} onChange={(e) => setOffice(e.target.checked)} />
-                <span>เป็นบัญชี HR โดยเฉพาะ <span className="text-muted">(ไม่ลงเวลา ไม่แสดงในตารางกะ)</span></span>
-              </label>
-            )}
           </fieldset>
         )}
         {err && <Alert tone="error">{err}</Alert>}
@@ -352,12 +359,13 @@ function ResetPassword({ target, preview, onClose, onDone }: { target: Row; prev
   );
 }
 
-function CreateUser({ myRole, manageable, preview, onClose, onDone }: { myRole: AppRole; manageable: Warehouse[]; preview: boolean; onClose: () => void; onDone: (code: string) => Promise<void> }) {
+function CreateUser({ myRole, manageable, preview, onClose, onDone }: { myRole: AppRole; manageable: Warehouse[]; preview: boolean; onClose: () => void; onDone: (code: string, hrError: string) => Promise<void> }) {
   const [code, setCode] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [wh, setWh] = useState(manageable.length === 1 ? manageable[0].id : "");
-  const [role, setRole] = useState<AppRole>("employee");
+  const [pick, setPick] = useState<Pick>("employee");
+  const role = roleOf(pick);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -368,8 +376,15 @@ function CreateUser({ myRole, manageable, preview, onClose, onDone }: { myRole: 
     setBusy(true);
     setErr("");
     try {
-      if (!preview) await api("/api/users", "POST", { action: "create", employee_code: code.trim(), first_name_th: first.trim(), last_name_th: last.trim(), warehouse_id: wh || null, role });
-      await onDone(code.trim());
+      let hrError = "";
+      if (!preview) {
+        const { id } = await api<{ id: string }>("/api/users", "POST", { action: "create", employee_code: code.trim(), first_name_th: first.trim(), last_name_th: last.trim(), warehouse_id: wh || null, role });
+        if (pick === "hr") {
+          const { error } = await sb().rpc("set_hr_access", { p_user: id, p_hr: true, p_office: true });
+          if (error) hrError = errText(error);
+        }
+      }
+      await onDone(code.trim(), hrError);
       onClose();
     } catch (e) {
       setErr((e as Error).message);
@@ -401,13 +416,12 @@ function CreateUser({ myRole, manageable, preview, onClose, onDone }: { myRole: 
             </select>
           </Field>
           <Field label="บทบาท">
-            <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as AppRole)}>
-              {assignableRoles(myRole).map((r) => (
-                <option key={r} value={r}>{ROLE_LABEL[r]}</option>
-              ))}
+            <select className={inputCls} value={pick} onChange={(e) => setPick(e.target.value as Pick)}>
+              <RoleOptions roles={assignableRoles(myRole)} withHr={myRole === "super_admin"} />
             </select>
           </Field>
         </div>
+        {pick === "hr" && <Alert tone="info">{HR_NOTE}</Alert>}
         <p className="text-[13px] text-muted">ข้อมูลพนักงานอื่นๆ (ตำแหน่ง ประเภทพนักงาน ทักษะ) จะแก้ได้ในหน้าทะเบียนพนักงาน (โมดูล 1)</p>
         {err && <Alert tone="error">{err}</Alert>}
         <div className="flex gap-3 pt-1">

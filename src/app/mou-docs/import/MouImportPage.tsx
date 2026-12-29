@@ -89,7 +89,7 @@ export default function MouImportPage() {
   return (
     <AppShell title="กรอกวันหมดอายุด้วย Excel" back="/mou-docs" minRole="supervisor" hrToo>
       {!hr ? (
-        <Alert tone="error">หน้านี้สำหรับผู้ใช้สิทธิ์ HR เท่านั้น ให้ผู้ดูแลระบบสูงสุดติ๊กสิทธิ์ให้ที่เมนู ผู้ใช้และสิทธิ์</Alert>
+        <Alert tone="error">หน้านี้สำหรับผู้ใช้สิทธิ์ HR เท่านั้น ให้ผู้ดูแลระบบสูงสุดตั้งบทบาทเป็น HR ที่เมนู ผู้ใช้และสิทธิ์</Alert>
       ) : !people && !err ? (
         <Loading />
       ) : (
