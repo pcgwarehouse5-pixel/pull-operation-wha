@@ -7,12 +7,15 @@ import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AuthProvider";
 import { DashHero, HeroPills, HeroStepper, MainTile, MeterTile, NumTile, SplitTile, type Mood } from "@/components/dash/DashKit";
 import { PageHelper } from "@/components/Puinun";
-import { RtDashboard, spanLabel, type Span } from "@/components/rt/RtDashboard";
+import { MyResults } from "@/components/rt/MyResults";
+import { HowScored, RtDashboard, spanLabel, type Span } from "@/components/rt/RtDashboard";
 import { RtOffForm } from "@/components/rt/RtOffForm";
+import { Icon } from "@/components/Icon";
 import { Alert, Button, Loading } from "@/components/ui";
 import { localizeError, useI18n } from "@/i18n";
 import { moveAnchor, n0, n1, type RtTeamKey, type RtView } from "@/lib/rt-performance";
 import { api, errText } from "@/lib/supabase";
+import { ROLE_RANK } from "@/lib/types";
 
 const APPROVE_URL = "https://warehouse-ops-ashy.vercel.app/performance/approve"; // อนุมัติเวลางานนอกที่แอป Warehouse Ops
 
@@ -45,7 +48,7 @@ export default function RtPerformancePage() {
     void load();
   }, [load]);
 
-  const running = data?.logs.some((l) => !l.ended_at);
+  const mine = !!data?.isRt && tab === "board"; // พนักงานเห็นหน้า "ผลงานของฉัน" ที่มีหัวและปุ่มสลับภาษาในตัว
   const shown = data?.team ?? "rt";
   const title = t(!data ? "nav.rt-performance" : shown === "op" ? "rt.title.op" : "rt.title.rt");
   const b = data?.[span];
@@ -67,8 +70,8 @@ export default function RtPerformancePage() {
     : [{ label: t("rt.k.receive"), value: num(pallets?.receive) }, { label: t("rt.k.replen"), value: num(pallets?.replen) }, { label: t("rt.k.pick"), value: num(pallets?.pick) }];
 
   return (
-    <AppShell title={title}>
-      {viewAs || tab === "off" ? (
+    <AppShell title={mine ? t("app.name") : title} ownLang={mine}>
+      {mine && !data.boss ? null : viewAs || tab === "off" || (!data && ROLE_RANK[profile.role] < 2) ? (
         <PageHelper pose={tab === "off" ? "paper" : "team"} title={title}>{t(tab === "off" ? "rt.offHelper" : "rt.helper")}</PageHelper>
       ) : (
         <DashHero
@@ -110,23 +113,30 @@ export default function RtPerformancePage() {
         <Alert tone="warning">{t("rt.viewAs")}</Alert>
       ) : (
         <>
-          {data?.isRt && (
-            <div className="mb-4 grid grid-cols-2 rounded-2xl bg-white p-1 ring-1 ring-line sm:max-w-md" role="tablist">
-              {(["board", "off"] as const).map((k) => (
-                <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-12 rounded-xl px-3 text-[16px] font-semibold ${tab === k ? "bg-brand text-white" : "text-muted"}`}>
-                  {t(k === "board" ? "rt.tabBoard" : "rt.tabOff")}
-                  {k === "off" && running && <span className="ml-1.5 inline-block h-2.5 w-2.5 rounded-full bg-warn" aria-label={t("rt.running")} />}
-                </button>
-              ))}
-            </div>
-          )}
           {err && (
             <div className="mb-3 space-y-2">
               <Alert tone="error">{err}</Alert>
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void load()}>{t("rt.retry")}</Button>
             </div>
           )}
-          {!data ? !err && <Loading /> : tab === "off" && data.isRt ? <RtOffForm data={data} reload={load} /> : <RtDashboard data={data} busy={busy} span={span} onSpan={setSpan} />}
+          {!data ? (
+            !err && <Loading />
+          ) : tab === "off" && data.isRt ? (
+            <>
+              <Button variant="secondary" className="mb-4" onClick={() => (setTab("board"), window.scrollTo({ top: 0 }))}><Icon name="back" size={18} />{t("rt.mb.backBoard")}</Button>
+              <RtOffForm data={data} reload={load} />
+            </>
+          ) : (
+            <>
+              {mine && (
+                <div className="-mx-3 -mt-4 sm:-mx-4 lg:mx-0 lg:mt-0">
+                  <MyResults data={data} busy={busy} onAnchor={setAnchor} onOff={() => (setTab("off"), window.scrollTo({ top: 0 }))} />
+                  <div className="mx-auto mt-4 max-w-[820px] px-3 lg:px-0"><HowScored data={data} /></div>
+                </div>
+              )}
+              {data.boss && <RtDashboard data={data} busy={busy} span={span} />}
+            </>
+          )}
         </>
       )}
     </AppShell>

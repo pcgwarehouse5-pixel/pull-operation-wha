@@ -78,6 +78,15 @@ body [lang="my"] {
 }
 
 /* ปุยนุ่นทักทายตอนเปิดหน้า (ครั้งเดียว) */
+/* ขนาดตัวอักษรหน้า "ผลงานของฉัน": fs-36 = 36 หน่วยของแบบ · มือถือบีบให้ไม่เล็กเกินไป · จอกว้างย่อ/ขยายตามสัดส่วนแบบ */
+@utility fs-* {
+  font-size: calc(var(--fa, 7px) + var(--fb, 0.3px) * --value(integer));
+  line-height: 1.22;
+}
+html[lang="my"] [class*="fs-"] {
+  line-height: 1.6;
+}
+
 /* แถบกำลังโหลดตอนเปลี่ยนหน้า */
 .nav-progress {
   position: fixed;

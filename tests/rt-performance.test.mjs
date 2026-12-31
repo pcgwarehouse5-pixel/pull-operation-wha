@@ -1,7 +1,7 @@
 // ผลงานรถยก RT: ฟอร์มเวลางานนอก การเลื่อนช่วง และสิทธิ์เห็นเมนู (สูตรคะแนนทดสอบที่ Warehouse Ops ซึ่งเป็นที่เดียวที่คำนวณ)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { moveAnchor, n0, n1, nowHhmm, offDates, resolveOff, typeHhmm } from "../src/lib/rt-performance.ts";
+import { moveAnchor, n0, n1, nowHhmm, offDates, resolveOff, typeHhmm, adviceOf, netDaily, periodList } from "../src/lib/rt-performance.ts";
 import { cardsFor, navFor, seesRtPerformance } from "../src/lib/nav.ts";
 
 const at = (s) => Date.parse(`${s}:00+07:00`);
@@ -44,4 +44,20 @@ test("เมนูผลงาน: RT และ OP คลัง 5/32 และ�
   };
   assert.deepEqual([has("employee", ["pull"], "RT ", "WH5"), has("employee", ["pull"], "RT", "WH32"), has("employee", ["pull"], "OP", "WH5"), has("supervisor", ["pull"], "Supervisor", "WH5")], [true, true, true, true]);
   assert.deepEqual([has("employee", ["pull"], "CT", "WH5"), has("employee", ["pull"], "OP", "WH10"), has("employee", ["pull"], null, undefined), has("employee", [], "RT", "WH5")], [false, false, false, false]);
+});
+
+test("สิ่งที่ฉันต้องปรับ: ผิดซ้ำก่อน แล้วความเร็ว/คะแนน ไม่เกิน 2 เรื่อง · ทำดีแล้วได้คำชม", () => {
+  const me = { points: 970, speed: 26.1, mistakes: [], up: { rank: 5, gap: 50 } };
+  const keys = (p, logs = []) => adviceOf({ ...me, ...p }, { speedTarget: 28, logs }, 806).map((a) => a.key);
+  assert.deepEqual(adviceOf(me, { speedTarget: 28, logs: [] }, 806), [{ key: "speed", vars: { n: "1.9" } }, { key: "gap", vars: { n: "50", r: 5 } }]);
+  assert.deepEqual(keys({ mistakes: [{ cause: "ก" }, { cause: "ก" }], points: 500 }), ["repeat", "speed"]);
+  assert.deepEqual(keys({ speed: 29 }, [{ ended_at: null, status: "pending" }, { ended_at: "x", status: "pending" }]), ["running", "pending"]);
+  assert.deepEqual(keys({ speed: 29, up: null }), ["good"]);
+});
+
+test("คะแนนสุทธิรายวันหักในวันที่ผิด · รายการช่วงเวลาอยู่ในช่วงที่ Warehouse Ops ให้ดู", () => {
+  const p = { daily: [{ date: "2027-01-11", points: 150, speed: 25 }, { date: "2027-01-12", points: 160, speed: null }], mistakes: [{ date: "2027-01-12", cause: "ก", points: 50 }] };
+  assert.deepEqual(netDaily(p).map((d) => d.net), [150, 110]);
+  assert.deepEqual([periodList("week", "2027-01-16")[0], periodList("month", "2027-01-16")[1]], [{ from: "2027-01-11", to: "2027-01-17" }, { from: "2026-12-01", to: "2026-12-31" }]);
+  for (const span of ["week", "month"]) assert.ok(Date.parse("2027-01-31") - Date.parse(periodList(span, "2027-01-31").at(-1).from) <= 186 * 864e5);
 });

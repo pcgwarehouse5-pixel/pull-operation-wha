@@ -117,7 +117,7 @@ export function RtOffForm({ data, reload }: { data: RtView; reload: () => Promis
       </div>
       <section>
         <h2 className="text-[17px] font-bold">{t("rt.myLogs")}</h2>
-        <p className="mb-2 text-[13px] text-muted">{t("rt.myLogsHint", { n: n0(data.offPerHour) })}</p>
+        <p className="mb-2 text-[13px] text-muted">{t("rt.myLogsHint", { n: n0(data.offBonus ?? 20) })}</p>
         {done.length === 0 ? (
           <Empty pose="paper">{t("rt.noLogs")}</Empty>
         ) : (

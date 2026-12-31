@@ -8,6 +8,8 @@ export type RtPerson = {
   speed: number | null; speedPct: number | null; speedRank: number | null; hours: number; days: number;
   /** case = รายการที่จัด · drag = พาเลทที่ลากรับ (เฉพาะทีม OP) */
   pallets: { receive: number; replen: number; pick: number; other: number; case?: number; drag?: number };
+  /** คะแนนตามกลุ่มงาน · วันที่มาทำงานแต่ไม่มีงานเลย (Warehouse Ops รุ่นเก่ายังไม่ส่งมา) */
+  jobPoints?: RtPerson["pallets"]; emptyDays?: number;
   group: RtGroup | null; daily: { date: string; points: number; speed: number | null }[]; up: { rank: number; gap: number } | null;
 };
 export type RtTop = { name: string; rank: number; points: number; speed: number | null; photo: string | null };
@@ -23,7 +25,8 @@ export type RtLog = {
 export type RtView = {
   /** isRt = ผู้ใช้อยู่ในทีมที่แสดง (มีหน้าของตัวเองและลงงานนอกได้) */
   boss: boolean; isRt: boolean; team?: RtTeamKey; anchor: string; today: string; dataUntil: string | null; timeSource: string;
-  speedTarget: number; monthTarget: number; offPerHour: number; mistakePenalty: number;
+  /** offBonus = งานนอกได้เพิ่มกี่ % จากความเร็วเฉลี่ยของตัวเอง · offPerHour = อัตราสำรองเมื่อยังไม่มีความเร็วเฉลี่ย */
+  speedTarget: number; monthTarget: number; offPerHour: number; offBonus?: number | null; mistakePenalty: number;
   week: RtBoard; month: RtBoard; logs: RtLog[]; tasks: string[]; pendingOff: number;
 };
 
@@ -70,3 +73,42 @@ export function moveAnchor(board: Pick<RtBoard, "from" | "to">, dir: 1 | -1, tod
 
 export const n0 = (v: number) => (Math.round(v) || 0).toLocaleString("en-US");
 export const n1 = (v: number) => (Math.round(v * 10) / 10 || 0).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// ---------- หน้า "ผลงานของฉัน" ของพนักงาน ----------
+export type Advice = { key: "repeat" | "speed" | "points" | "running" | "pending" | "empty" | "gap" | "good"; vars: Record<string, string | number> };
+
+/** สิ่งที่ฉันต้องปรับ: เลือกจากข้อมูลจริง ไม่เกิน 2 เรื่อง เรียงตามเรื่องที่ควรทำก่อน */
+export function adviceOf(p: RtPerson, d: Pick<RtView, "speedTarget" | "logs">, pointsTarget: number): Advice[] {
+  const out: Advice[] = [];
+  const add = (key: Advice["key"], vars: Advice["vars"] = {}) => void out.push({ key, vars });
+  const times = new Map<string, number>();
+  for (const m of p.mistakes) times.set(m.cause, (times.get(m.cause) ?? 0) + 1);
+  const [cause, n] = [...times].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  if (n >= 2) add("repeat", { c: cause, n });
+  const slow = p.speed === null ? 0 : d.speedTarget - p.speed;
+  if (slow >= 0.05) add("speed", { n: n1(slow) });
+  const less = pointsTarget - p.points;
+  if (less >= 1) add("points", { n: n0(Math.ceil(less)) });
+  if (d.logs.some((l) => !l.ended_at)) add("running");
+  const waiting = d.logs.filter((l) => l.ended_at && l.status === "pending").length;
+  if (waiting) add("pending", { n: waiting });
+  if (p.emptyDays) add("empty", { n: p.emptyDays });
+  if (p.up) add("gap", { n: n0(p.up.gap), r: p.up.rank });
+  if (!out.length) add("good");
+  return out.slice(0, 2);
+}
+
+/** คะแนนสุทธิรายวัน: หักความผิดพลาดในวันที่เกิด */
+export function netDaily(p: Pick<RtPerson, "daily" | "mistakes">, fallback = 0): { date: string; net: number; speed: number | null }[] {
+  return p.daily.map((d) => ({ date: d.date, speed: d.speed, net: d.points - p.mistakes.filter((m) => m.date === d.date).reduce((s, m) => s + (m.points ?? fallback), 0) }));
+}
+
+/** ช่วงที่เลือกดูได้ ใหม่ไปเก่า: 12 สัปดาห์ หรือ 6 เดือน (Warehouse Ops ให้ดูย้อนหลังไม่เกิน 186 วัน) */
+export function periodList(span: "week" | "month", today: string): { from: string; to: string }[] {
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const t = Date.parse(`${today}T00:00:00Z`);
+  const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1];
+  if (span === "month") return Array.from({ length: 6 }, (_, i) => ({ from: iso(Date.UTC(y, m - i, 1)), to: iso(Date.UTC(y, m - i + 1, 0)) }));
+  const monday = t - ((new Date(t).getUTCDay() + 6) % 7) * DAY;
+  return Array.from({ length: 12 }, (_, i) => ({ from: iso(monday - i * 7 * DAY), to: iso(monday - i * 7 * DAY + 6 * DAY) }));
+}
