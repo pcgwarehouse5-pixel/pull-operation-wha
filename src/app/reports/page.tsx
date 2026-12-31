@@ -5,5 +5,5 @@ export const instant = false;
 
 // หน้ารวมรายงาน: การ์ดเรียงหมายเลข (รายการอยู่ที่ src/lib/nav.ts)
 export default function Page() {
-  return <HubPage hub="reports" />;
+  return <HubPage />;
 }

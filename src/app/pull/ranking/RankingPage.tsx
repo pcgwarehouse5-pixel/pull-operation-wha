@@ -9,7 +9,8 @@ import { useApp } from "@/components/AuthProvider";
 import { Alert, Loading, inputCls } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { FramedPhoto } from "@/components/FramedPhoto";
-import { BarSelect, PullBar, SkillIcon } from "@/components/pull/PullUI";
+import { DashHero, DashPanel, MainTile, MeterTile, NumTile, TopThree, type Mood } from "@/components/dash/DashKit";
+import { BarSelect, SkillIcon } from "@/components/pull/PullUI";
 import { fetchAll, sb, errText } from "@/lib/supabase";
 import { usePhotoUrls } from "@/lib/photos";
 import { inScope } from "@/lib/view-scope";
@@ -118,16 +119,44 @@ export default function RankingPage() {
     ]);
   }
 
+  const few = cur ? [...cur.coverage].sort((a, b) => a.count - b.count)[0] : undefined;
+  const talk: { mood: Mood; say: string[] } = err
+    ? { mood: "worry", say: ["โหลดข้อมูลไม่สำเร็จ"] }
+    : !data
+      ? { mood: "ok", say: ["กำลังรวมข้อมูล"] }
+      : !cur
+        ? { mood: "ok", say: ["ยังไม่มีข้อมูลทักษะ"] }
+        : { mood: cur.none ? "worry" : cur.full ? "good" : "ok", say: [cur.none ? `${cur.none} คนยังไม่มีทักษะ` : cur.full ? `ทำได้ครบทุกทักษะ ${cur.full} คน` : "ยังไม่มีใครทำได้ครบทุกทักษะ", ...(few ? [`ทักษะที่มีคนน้อยสุด`, `${few.skill} (${few.count} คน)`] : [])] };
+
   return (
     <AppShell title="ลำดับทักษะพนักงาน" minRole="supervisor" wide>
-      <PullBar title="ลำดับทักษะพนักงาน" sub="ในแต่ละตำแหน่ง ใครมีทักษะมากที่สุด · นับจากทักษะที่ใส่ไว้ในทะเบียนพนักงาน เทียบกับทักษะทั้งหมดของตำแหน่งตัวเอง">
-        <BarSelect label="คลัง" value={wh} onChange={setWh}>
-          <option value="">ทุกคลัง</option>
-          {whs.map((w) => (
-            <option key={w.id} value={w.id}>{w.code}</option>
-          ))}
-        </BarSelect>
-      </PullBar>
+      <DashHero
+        cardKey="pull-ranking"
+        sub="นับจากทักษะในทะเบียนพนักงาน เทียบกับทักษะทั้งหมดของตำแหน่ง"
+        scope={wh ? whCode(wh) : "ทุกคลัง"}
+        {...talk}
+        filters={
+          <>
+            <BarSelect label="คลัง" value={wh} onChange={setWh}>
+              <option value="">ทุกคลัง</option>
+              {whs.map((w) => (
+                <option key={w.id} value={w.id}>{w.code}</option>
+              ))}
+            </BarSelect>
+            {cur && (
+              <BarSelect label="ตำแหน่ง" value={cur.position} onChange={(v) => (setPos(v), setQ(""))}>
+                {ranks.map((r) => <option key={r.position} value={r.position}>{r.position}</option>)}
+              </BarSelect>
+            )}
+          </>
+        }
+      >
+        <MainTile icon="users" title={cur ? `ตำแหน่ง ${cur.position}` : "คนในตำแหน่ง"} value={cur?.people.length ?? "–"} unit="คน" />
+        <NumTile icon="tool" title="ทักษะของตำแหน่ง" value={cur?.skills.length ?? "–"} unit="ทักษะ" />
+        <MeterTile icon="chart" title="ทักษะเฉลี่ยต่อคน" value={cur?.avg ?? "–"} unit="ทักษะ" target={cur ? `จาก ${cur.skills.length}` : undefined} pct={cur?.skills.length ? (cur.avg / cur.skills.length) * 100 : null} />
+        <NumTile icon="check" title="ครบทุกทักษะ" value={cur?.full ?? "–"} unit="คน" tone="text-ok" />
+        <NumTile icon="alert" title="ยังไม่มีทักษะ" value={cur?.none ?? "–"} unit="คน" tone={cur?.none ? "text-bad" : ""} />
+      </DashHero>
       {err && <div className="mb-4"><Alert tone="error">{err}</Alert></div>}
       {!data ? (
         <Loading />
@@ -145,9 +174,9 @@ export default function RankingPage() {
               return (
                 <li key={r.position}>
                   <button type="button" aria-pressed={on} onClick={() => { setPos(r.position); setQ(""); }}
-                    className={`flex h-full w-full flex-col gap-1.5 rounded-2xl p-3 text-left ring-1 transition ${on ? "bg-brand text-white ring-brand shadow-md" : "bg-white text-ink ring-line hover:-translate-y-0.5 hover:shadow-sm"}`}>
+                    className={`flex h-full w-full flex-col gap-1.5 rounded-2xl p-3 text-left ring-1 transition ${on ? "bg-[#1257d6] text-white ring-[#1257d6] shadow-md" : "bg-white text-ink ring-line hover:-translate-y-0.5 hover:shadow-sm"}`}>
                     <span className="text-[16px] leading-snug font-bold break-words">{r.position}</span>
-                    <span className={`text-[13px] ${on ? "text-white/80" : "text-muted"}`}>{r.people.length} คน · {r.skills.length} ทักษะ</span>
+                    <span className={`text-[13px] ${on ? "text-white" : "text-muted"}`}>{r.people.length} คน · {r.skills.length} ทักษะ</span>
                     <span className="flex items-center gap-2">
                       <span className={`h-2 flex-1 overflow-hidden rounded-full ${on ? "bg-white/25" : "bg-[#e3e7ef]"}`}>
                         <span className={`block h-full rounded-full ${on ? "bg-white" : "bg-brand"}`} style={{ width: `${pct}%` }} />
@@ -160,62 +189,41 @@ export default function RankingPage() {
             })}
           </ul>
 
-          {/* ตัวเลขของตำแหน่ง */}
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-            <Kpi label="คนในตำแหน่ง" value={cur.people.length} unit="คน" color="#2563eb" />
-            <Kpi label="ทักษะของตำแหน่ง" value={cur.skills.length} unit="ทักษะ" color="#7c3aed" />
-            <Kpi label="เฉลี่ยต่อคน" value={cur.avg} unit={`/ ${cur.skills.length}`} color="#0ea5e9" />
-            <Kpi label="ครบทุกทักษะ" value={cur.full} unit="คน" color="#1e8e5a" tint="#eaf7f0" />
-            <Kpi label="ยังไม่มีทักษะ" value={cur.none} unit="คน" color="#e5484d" tint="#fdecec" />
-          </div>
-
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
             <div className="min-w-0">
               {/* อันดับ 1–3 */}
               {top.length > 0 && (
-                <ol className="mb-4 grid grid-cols-3 gap-2 sm:gap-3" aria-label="อันดับ 1 ถึง 3">
-                  {top.map((p) => (
-                    <li key={p.id} className="relative min-w-0 overflow-hidden rounded-[20px] bg-white p-2.5 ring-1 ring-line sm:p-4">
-                      <span className="absolute inset-x-0 top-0 h-1.5" style={{ background: MEDAL[Math.min(p.rank, 3) - 1] }} />
-                      <div className="flex flex-col items-center gap-2 text-center sm:flex-row sm:gap-3 sm:text-left">
-                        <Avatar p={p} url={photos.get(p.id)} size={56} ring={MEDAL[Math.min(p.rank, 3) - 1]} />
-                        <div className="w-full min-w-0">
-                          <p className="flex items-center justify-center gap-1 text-[13px] font-bold sm:justify-start sm:text-[14px]" style={{ color: MEDAL[Math.min(p.rank, 3) - 1] }}>
-                            <Icon name="check" size={18} /> อันดับ {p.rank}
-                          </p>
-                          <p className="truncate text-[15px] font-bold text-ink sm:text-lg">{p.nickname || p.name}</p>
-                          <p className="truncate text-[12px] text-muted sm:text-[13px]">{p.code} · {whCode(p.warehouse_id)}</p>
-                        </div>
-                      </div>
-                      <p className="mt-2 text-center leading-none sm:mt-3 sm:text-left"><span className="text-2xl font-bold tabular-nums text-brand sm:text-3xl">{p.count}</span> <span className="text-[13px] text-muted sm:text-[14px]">/ {cur.skills.length}<span className="hidden sm:inline"> ทักษะ · {p.pct}%</span></span></p>
-                      {p.count === cur.skills.length && <p className="mt-1 hidden text-[13px] font-semibold text-ok sm:block">ทำได้ครบทุกทักษะของตำแหน่ง</p>}
-                    </li>
-                  ))}
-                </ol>
+                <div className="mb-4">
+                  <TopThree
+                    title="TOP 3 ทักษะมากที่สุด"
+                    note={cur.position}
+                    empty=""
+                    items={top.map((p) => ({ id: p.id, rank: p.rank, name: p.nickname || p.name, photo: photos.get(p.id), note: `${p.code} · ${whCode(p.warehouse_id)}`, value: String(p.count), unit: `จาก ${cur.skills.length} ทักษะ`, pill: p.count === cur.skills.length ? "ครบทุกทักษะ" : `${p.pct}%` }))}
+                  />
+                </div>
               )}
 
               {/* ตารางอันดับ */}
-              <section className="rounded-[20px] bg-white p-4 ring-1 ring-line">
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <h2 className="flex-1 text-xl font-bold text-brand">อันดับทั้งหมด · {cur.position}</h2>
+              <DashPanel icon="users" title="อันดับทั้งหมด" note={cur.position} extra={
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อ รหัส" aria-label="ค้นหาชื่อพนักงาน" className={`${inputCls} min-h-11 w-full sm:w-56`} />
                   <button type="button" onClick={exportCsv} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-paper px-3 font-semibold text-brand ring-1 ring-line hover:bg-white">
                     <Icon name="download" size={18} /> ส่งออก CSV
                   </button>
                 </div>
+              }>
                 <ul className="divide-y divide-line">
                   {shown.map((p) => (
                     <Row key={p.id} p={p} total={cur.skills.length} skills={cur.skills} wh={whCode(p.warehouse_id)} url={photos.get(p.id)} />
                   ))}
                   {!shown.length && <li className="py-6 text-center text-muted">ไม่พบพนักงาน</li>}
                 </ul>
-              </section>
+              </DashPanel>
             </div>
 
             {/* แต่ละทักษะมีกี่คน + กลุ่มระดับ */}
             <aside className="flex min-w-0 flex-col gap-4">
-              <section className="rounded-[20px] bg-white p-4 ring-1 ring-line">
-                <h2 className="text-lg font-bold text-brand">แต่ละทักษะมีกี่คน</h2>
+              <DashPanel icon="tool" title="แต่ละทักษะมีกี่คน">
                 <p className="mb-3 text-[13px] text-muted">ทักษะที่มีคนน้อย = ควรฝึกเพิ่ม</p>
                 <ul className="flex flex-col gap-2.5">
                   {cur.coverage.map((c) => {
@@ -236,9 +244,8 @@ export default function RankingPage() {
                     );
                   })}
                 </ul>
-              </section>
-              <section className="rounded-[20px] bg-white p-4 ring-1 ring-line">
-                <h2 className="mb-3 text-lg font-bold text-brand">แบ่งตามจำนวนทักษะ</h2>
+              </DashPanel>
+              <DashPanel icon="chart" title="แบ่งตามจำนวนทักษะ">
                 <ul className="flex flex-col gap-2">
                   {(["full", "high", "mid", "low", "none"] as RankBand[]).map((b) => {
                     const n = cur.people.filter((p) => bandOf(p.count, cur.skills.length) === b).length;
@@ -252,21 +259,12 @@ export default function RankingPage() {
                     );
                   })}
                 </ul>
-              </section>
+              </DashPanel>
             </aside>
           </div>
         </>
       )}
     </AppShell>
-  );
-}
-
-function Kpi({ label, value, unit, color, tint }: { label: string; value: number; unit: string; color: string; tint?: string }) {
-  return (
-    <div className="rounded-[20px] p-4 ring-1 ring-line" style={{ background: tint ?? "#ffffff" }}>
-      <p className="text-[14px] font-bold text-ink">{label}</p>
-      <p className="mt-1 leading-none"><span className="text-3xl font-bold tabular-nums" style={{ color }}>{value}</span> <span className="text-[15px] font-semibold" style={{ color }}>{unit}</span></p>
-    </div>
   );
 }
 

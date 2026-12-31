@@ -2,56 +2,33 @@
 
 // Dashboard ผลงานทีมสำหรับหัวหน้า (รถยก RT / พนักงานจัดงาน OP) หน้าของพนักงานอยู่ที่ MyResults.tsx · 3 อันดับแรก · ภาพรวมทีม 2 มุม · ความผิดพลาดที่ถูกหัก
 import { useState } from "react";
-import { FramedPhoto } from "@/components/FramedPhoto";
+import { DashPanel, TopThree } from "@/components/dash/DashKit";
 import { Icon, type IconName } from "@/components/Icon";
-import { Alert, Badge, Button, Empty } from "@/components/ui";
+import { Badge, Empty } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
-import { moveAnchor, n0, n1, type RtBoard, type RtGroup, type RtPerson, type RtTop, type RtView } from "@/lib/rt-performance";
+import { n0, n1, type RtBoard, type RtGroup, type RtPerson, type RtView } from "@/lib/rt-performance";
 
-type Span = "week" | "month";
+export type Span = "week" | "month";
+/** ชื่อช่วงที่กำลังดู เช่น 14 – 20 ก.ย. หรือ กันยายน 2569 */
+export const spanLabel = (data: RtView, s: Span, fmt: ReturnType<typeof useI18n>["fmt"]) => (s === "week" ? `${fmt.day(data.week.from)} – ${fmt.day(data.week.to)}` : fmt.month(data.month.from.slice(0, 7)));
+
 const MEDAL: Record<number, string> = { 1: "bg-[#f5b800] text-ink", 2: "bg-[#c3ccd9] text-ink", 3: "bg-[#e0a070] text-ink" };
 const GROUP_TONE: Record<RtGroup, "green" | "blue" | "amber"> = { star: "green", fast: "blue", busy: "blue", coach: "amber" };
-const APPROVE_URL = "https://warehouse-ops-ashy.vercel.app/performance/approve";
 
-export function RtDashboard({ data, busy, onAnchor }: { data: RtView; busy: boolean; onAnchor: (d: string) => void }) {
+export function RtDashboard({ data, busy, span }: { data: RtView; busy: boolean; span: Span }) {
   const { t, fmt } = useI18n();
-  const [span, setSpan] = useState<Span>("week");
   const b = data[span];
-  const label = (s: Span) => (s === "week" ? `${fmt.day(data.week.from)} – ${fmt.day(data.week.to)}` : fmt.month(data.month.from.slice(0, 7)));
 
   return (
     <div className={`space-y-4 transition-opacity ${busy ? "opacity-60" : ""}`} aria-busy={busy}>
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5">
-        <div className="flex rounded-full bg-white p-1 ring-1 ring-line" role="group" aria-label={t("ls.span")}>
-          {(["week", "month"] as Span[]).map((s) => (
-            <button key={s} type="button" aria-pressed={span === s} onClick={() => setSpan(s)} className={`min-h-11 rounded-full px-5 text-[15px] font-semibold ${span === s ? "bg-brand text-white" : "text-muted"}`}>
-              {t(s === "week" ? "rt.week" : "rt.month")}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" aria-label={t("rt.prev")} disabled={busy} onClick={() => onAnchor(moveAnchor(b, -1, data.today))}><Icon name="back" size={18} /></Button>
-          <span className="min-w-44 text-center text-[17px] font-bold text-brand">{label(span)}</span>
-          <Button variant="secondary" size="sm" aria-label={t("rt.next")} disabled={busy || b.to >= data.today} onClick={() => onAnchor(moveAnchor(b, 1, data.today))}><Icon name="next" size={18} /></Button>
-        </div>
-      </div>
-
-      {data.boss && data.pendingOff > 0 && (
-        <Alert tone="warning">
-          <span className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold">{t("rt.pendingBoss", { n: data.pendingOff })}</span>
-            <a href={APPROVE_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-bold underline">{t("rt.openApprove")}</a>
-          </span>
-        </Alert>
-      )}
 
       {!b.hasData ? (
         <Empty pose="docs">{t("rt.noData")}</Empty>
       ) : (
         <>
-          <Podium top={b.top} />
-          <Team b={b} data={data} />
+          <TopThree title={t("rt.top3")} note={t("rt.top3Hint")} empty={t("rt.noTop")} items={b.top.map((p, i) => ({ id: String(i), rank: p.rank, name: p.name, photo: p.photo, value: n0(p.points), unit: t("rt.pts"), pill: p.speed === null ? t("rt.noSpeed") : t("rt.speedOf", { n: n1(p.speed) }) }))} />
+          {!data.boss && <Team b={b} data={data} />}
           {b.people && <Everyone people={b.people} />}
         </>
       )}
@@ -75,49 +52,6 @@ export function HowScored({ data }: { data: RtView }) {
         <li>{t("rt.howTarget", { s: n1(data.speedTarget), m: n0(data.monthTarget) })}</li>
       </ul>
     </details>
-  );
-}
-
-function Face({ p, size }: { p: RtTop; size: string }) {
-  return (
-    <span className={`relative block shrink-0 ${size}`}>
-      <span className="grid h-full w-full place-items-center overflow-hidden rounded-full bg-sky text-[24px] font-bold text-brand ring-3 ring-white">
-        {p.photo ? <FramedPhoto src={p.photo} /> : [...p.name.replace(/^(นาย|นางสาว|นาง)\s*/, "").replace(/^[เแโใไ]/, "")][0]}
-      </span>
-      <span className={`num absolute -right-2 -bottom-1.5 grid h-7 w-7 place-items-center rounded-full text-[15px] font-bold ring-2 ring-white ${MEDAL[p.rank] ?? "bg-sky text-brand"}`}>{p.rank}</span>
-    </span>
-  );
-}
-
-function Podium({ top }: { top: RtTop[] }) {
-  const { t } = useI18n();
-  const max = Math.max(...top.map((p) => p.points), 1);
-  return (
-    <section className="rounded-[22px] bg-brand p-4 text-white sm:p-5">
-      <h2 className="text-[19px] font-bold">{t("rt.top3")}</h2>
-      <p className="text-[14px] text-white/80">{t("rt.top3Hint")}</p>
-      {top.length === 0 ? (
-        <p className="mt-3 text-[15px]">{t("rt.noTop")}</p>
-      ) : (
-        <ol className="mt-3.5 grid gap-2.5 sm:grid-cols-3 sm:items-end sm:gap-3">
-          {top.map((p, i) => (
-            <li key={i} className={`flex items-center gap-3.5 rounded-2xl p-3 sm:flex-col sm:px-3 sm:text-center ${i === 0 ? "bg-white text-ink sm:order-2 sm:py-6" : `bg-white/10 sm:py-4 ${i === 1 ? "sm:order-1" : "sm:order-3"}`}`}>
-              <Face p={p} size={i === 0 ? "h-[72px] w-[72px] sm:h-24 sm:w-24" : "h-14 w-14 sm:h-[72px] sm:w-[72px]"} />
-              <div className="min-w-0 flex-1 sm:w-full">
-                <p className="text-[16px] leading-snug font-bold break-words">{p.name}</p>
-                <p className={`num leading-tight font-bold ${i === 0 ? "text-[28px] text-brand" : "text-[23px]"}`}>
-                  {n0(p.points)} <span className="text-[14px] font-semibold">{t("rt.pts")}</span>
-                </p>
-                <p className={`num text-[14px] ${i === 0 ? "text-ink/80" : "text-white/90"}`}>{p.speed === null ? t("rt.noSpeed") : t("rt.speedOf", { n: n1(p.speed) })}</p>
-                <span className={`mt-1.5 block h-1.5 overflow-hidden rounded-full ${i === 0 ? "bg-paper" : "bg-white/20"}`} aria-hidden="true">
-                  <span className="block h-full rounded-full bg-[#f5b800]" style={{ width: `${Math.max(3, (p.points / max) * 100)}%` }} />
-                </span>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   );
 }
 
@@ -181,15 +115,13 @@ function Everyone({ people }: { people: RtPerson[] }) {
   const rows = sort === "points" ? people : [...people].sort((a, b) => (a.speedRank ?? 999) - (b.speedRank ?? 999) || a.rank - b.rank);
   const max = Math.max(...people.map((p) => (sort === "points" ? p.points : (p.speed ?? 0))), 1);
   return (
-    <section>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-        <h2 className="text-[17px] font-bold">{t("rt.everyone", { n: people.length })}</h2>
+    <DashPanel icon="users" title={t("rt.everyone", { n: people.length })} extra={
         <div className="flex rounded-full bg-white p-1 ring-1 ring-line" role="group" aria-label={t("rt.sort")}>
           {(["points", "speed"] as const).map((k) => (
             <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`min-h-10 rounded-full px-4 text-[14px] font-semibold ${sort === k ? "bg-brand text-white" : "text-muted"}`}>{t(k === "points" ? "rt.byPoints" : "rt.bySpeed")}</button>
           ))}
         </div>
-      </div>
+    }>
       {people.length === 0 ? (
         <p className="rounded-2xl bg-white px-4 py-3 text-[15px] text-muted ring-1 ring-line">{t("rt.noTop")}</p>
       ) : (
@@ -217,6 +149,6 @@ function Everyone({ people }: { people: RtPerson[] }) {
           })}
         </ol>
       )}
-    </section>
+    </DashPanel>
   );
 }

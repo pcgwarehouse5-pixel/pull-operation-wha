@@ -7,7 +7,8 @@ import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AuthProvider";
 import { Alert, Loading } from "@/components/ui";
 import { Icon } from "@/components/Icon";
-import { BarDate, BarSelect, PullBar, SkillIcon } from "@/components/pull/PullUI";
+import { DashHero, DashPanel, HeroPills, MainTile, MeterTile, NumTile, type Mood } from "@/components/dash/DashKit";
+import { BarDate, BarSelect, SkillIcon } from "@/components/pull/PullUI";
 import { fetchAll, sb, errText } from "@/lib/supabase";
 import { isGlobal } from "@/lib/types";
 import { todayIso } from "@/lib/shifts";
@@ -162,23 +163,52 @@ export default function StatsPage() {
     ]);
   }
 
+  const has = !!rounds && n > 0;
+  const use = has && sumW ? Math.round((sumB / sumW) * 100) : null;
+  const left = pos.filter((p) => p.minLeft > 0).length;
+  const lack = sk.filter((s) => s.shortRounds > 0).length;
+  const talk: { mood: Mood; say: string[] } = err
+    ? { mood: "worry", say: ["โหลดข้อมูลไม่สำเร็จ"] }
+    : !rounds
+      ? { mood: "ok", say: ["กำลังคำนวณย้อนหลัง", ...(progress?.total ? [`${progress.done} จาก ${progress.total} รอบ`] : [])] }
+      : !has
+        ? { mood: "ok", say: ["ช่วงนี้ยังไม่มีข้อมูล"] }
+        : { mood: lack ? "worry" : "ok", say: [lack ? `จองไม่ครบบ่อย ${lack} ตำแหน่ง` : "ไม่มีตำแหน่งที่จองขาด", left ? `คนเหลือทุกรอบ ${left} ตำแหน่ง` : "ไม่มีตำแหน่งที่คนเหลือทุกรอบ"] };
+  const ranges = { d7: addDays(today, -6), d14: addDays(today, -13), month: `${today.slice(0, 7)}-01` };
+  const range = to === today ? ((Object.keys(ranges) as (keyof typeof ranges)[]).find((k) => ranges[k] === from) ?? null) : null;
+
   return (
     <AppShell title="สถิติจองคน" minRole="supervisor" wide>
-      <PullBar title="สถิติจองคน & คนเหลือ" sub={`${whLabel} · ${shiftLabel} · ${shortDay(from)} – ${shortDay(to)}${firstDay ? ` · เริ่มจองคน ${shortDay(firstDay)}` : ""}`}>
-        <BarSelect label="คลัง" value={wh} onChange={setWh}>
-          <option value="">ทุกคลัง</option>
-          {whs.map((w) => (
-            <option key={w.id} value={w.id}>{w.code}</option>
-          ))}
-        </BarSelect>
-        <BarSelect label="กะ" value={shift} onChange={(v) => setShift(v as ShiftPick)}>
-          <option value="all">ทั้ง 2 กะ</option>
-          <option value="morning">☀ กะเช้า</option>
-          <option value="night">☾ กะดึก</option>
-        </BarSelect>
-        <BarDate value={from} onChange={setFrom} max={to} />
-        <BarDate value={to} onChange={setTo} min={from} max={today} />
-      </PullBar>
+      <DashHero
+        cardKey="pull-stats"
+        sub={`${shiftLabel} · ${shortDay(from)} – ${shortDay(to)}${firstDay ? ` · เริ่มจองคน ${shortDay(firstDay)}` : ""}`}
+        scope={wh ? whLabel : "ทุกคลัง"}
+        {...talk}
+        filters={
+          <>
+            <HeroPills label="ช่วงวันที่" value={range} onChange={(k) => (setFrom(ranges[k]), setTo(today))} options={[{ key: "d7", label: "7 วัน" }, { key: "d14", label: "14 วัน" }, { key: "month", label: "เดือนนี้" }]} />
+            <BarDate value={from} onChange={setFrom} max={to} />
+            <BarDate value={to} onChange={setTo} min={from} max={today} />
+            <BarSelect label="คลัง" value={wh} onChange={setWh}>
+              <option value="">ทุกคลัง</option>
+              {whs.map((w) => (
+                <option key={w.id} value={w.id}>{w.code}</option>
+              ))}
+            </BarSelect>
+            <BarSelect label="กะ" value={shift} onChange={(v) => setShift(v as ShiftPick)}>
+              <option value="all">ทั้ง 2 กะ</option>
+              <option value="morning">☀ กะเช้า</option>
+              <option value="night">☾ กะดึก</option>
+            </BarSelect>
+          </>
+        }
+      >
+        <MainTile icon="history" title="จำนวนรอบ" value={has ? n : "–"} unit="รอบ" note="1 รอบ = 1 วัน × 1 กะ" />
+        <NumTile icon="users" title="เข้ากะเฉลี่ย" value={has ? avg((p) => p.working) : "–"} unit="คน/รอบ" note="มีทักษะบนบอร์ด ไม่ลา ไม่หยุด" />
+        <NumTile icon="check" title="จองแล้วเฉลี่ย" value={has ? avg((p) => p.booked) : "–"} unit="คน/รอบ" />
+        <NumTile icon="user" title="คนเหลือเฉลี่ย" value={has ? avg((p) => p.left) : "–"} unit="คน/รอบ" tone="text-[#8a5a00]" />
+        <MeterTile icon="chart" title="ใช้คน" value={has ? sumB : "–"} unit="คน-รอบที่จอง" target={`เข้ากะ ${has ? sumW : "–"}`} pct={use} />
+      </DashHero>
 
       {tooLong && <div className="mb-4"><Alert tone="warning">ดูได้ครั้งละไม่เกิน {MAX_DAYS} วัน · แสดงถึง {shortDay(addDays(from, MAX_DAYS - 1))}</Alert></div>}
       {err && <div className="mb-4"><Alert tone="error">{err}</Alert></div>}
@@ -191,25 +221,17 @@ export default function StatsPage() {
         </div>
       ) : (
         <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Kpi label="จำนวนรอบ" value={n} unit="รอบ" color="#7c3aed" hint="1 รอบ = 1 วัน × 1 กะ" />
-            <Kpi label="เข้ากะเฉลี่ย" value={avg((p) => p.working)} unit="คน/รอบ" color="#2563eb" hint="มีทักษะบนบอร์ด ไม่ลา ไม่หยุด" />
-            <Kpi label="จองแล้วเฉลี่ย" value={avg((p) => p.booked)} unit="คน/รอบ" color="#1e8e5a" />
-            <Kpi label="คนเหลือเฉลี่ย" value={avg((p) => p.left)} unit="คน/รอบ" color="#f59e0b" tint="#fdf3e1" />
-            <Kpi label="ใช้คน" value={sumW ? Math.round((sumB / sumW) * 100) : 0} unit="%" color="#0ea5e9" hint="จองแล้ว ÷ เข้ากะ" wide />
-          </div>
-
           {/* กราฟรายรอบ */}
-          <section className="mb-4 rounded-[20px] bg-white p-4 ring-1 ring-line">
-            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <h2 className="flex-1 text-lg font-bold text-brand">จองแล้ว / คนเหลือ รายรอบ</h2>
-              <span className="flex items-center gap-1.5 text-[13px] text-muted"><i className="h-3 w-3 rounded-sm bg-ok" /> จองแล้ว</span>
-              <span className="flex items-center gap-1.5 text-[13px] text-muted"><i className="h-3 w-3 rounded-sm bg-[#f5b301]" /> คนเหลือ</span>
-            </div>
+          <DashPanel icon="chart" title="จองแล้ว / คนเหลือ รายรอบ" className="mb-4" extra={
+            <span className="flex gap-4">
+              <span className="flex items-center gap-1.5 text-[14px]"><i className="h-3 w-3 rounded-sm bg-ok" /> จองแล้ว</span>
+              <span className="flex items-center gap-1.5 text-[14px]"><i className="h-3 w-3 rounded-sm bg-[#f5b301]" /> คนเหลือ</span>
+            </span>
+          }>
             {n === 0 ? (
               <p className="py-6 text-center text-muted">ไม่มีข้อมูลในช่วงนี้</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto overflow-y-hidden">
                 <div className="flex h-56 min-w-full items-end gap-1" style={{ width: Math.max(n * 28, 300) }}>
                   {pts.map((p) => (
                     <div key={`${p.date}-${p.shift}`} className="flex h-full min-w-[22px] flex-1 flex-col items-center justify-end gap-1" title={`${shortDay(p.date)} ${p.shift === "morning" ? "กะเช้า" : "กะดึก"} · จองแล้ว ${p.booked} · เหลือ ${p.left}`}>
@@ -225,17 +247,15 @@ export default function StatsPage() {
               </div>
             )}
             <p className="mt-2 text-[12px] text-muted">ตัวเลขบนแท่ง = คนเหลือ · ใต้แท่ง = วันที่ ☀ เช้า ☾ ดึก</p>
-          </section>
+          </DashPanel>
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 2xl:grid-cols-2">
             {/* ตามตำแหน่งของพนักงาน */}
-            <section className="min-w-0 rounded-[20px] bg-white p-4 ring-1 ring-line">
-              <div className="mb-1 flex flex-wrap items-center gap-2">
-                <h2 className="flex-1 text-lg font-bold text-brand">คนเหลือ ตามตำแหน่งของพนักงาน</h2>
+            <DashPanel icon="users" title="คนเหลือ ตามตำแหน่งของพนักงาน" extra={
                 <button type="button" onClick={exportCsv} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-paper px-3 font-semibold text-brand ring-1 ring-line hover:bg-white">
                   <Icon name="download" size={18} /> ส่งออก CSV
                 </button>
-              </div>
+            }>
               <p className="mb-3 text-[13px] text-muted">
                 นับคนละครั้ง{wh ? " เฉพาะพนักงานสังกัดคลังนี้" : ""} · <b>เหลือน้อยสุด</b> = แม้รอบที่ใช้คนมากที่สุดยังเหลือกี่คน (ถ้ามากกว่า 0 ทุกรอบ ใช้พิจารณาลดคนได้)
               </p>
@@ -277,11 +297,10 @@ export default function StatsPage() {
                   </tbody>
                 </table>
               </div>
-            </section>
+            </DashPanel>
 
             {/* ตามการ์ดตำแหน่ง */}
-            <section className="min-w-0 rounded-[20px] bg-white p-4 ring-1 ring-line">
-              <h2 className="text-lg font-bold text-brand">ต้องการ เทียบ จองแล้ว ตามการ์ดตำแหน่ง</h2>
+            <DashPanel icon="clipboard" title="ต้องการ เทียบ จองแล้ว ตามการ์ดตำแหน่ง">
               <p className="mb-3 text-[13px] text-muted">ต้องการเฉลี่ยคิดเฉพาะรอบที่กรอกยอดงานแล้ว · <b>รอบที่ขาด</b> มาก = จองไม่ครบบ่อย ใช้พิจารณาเพิ่มคนหรือฝึกทักษะเพิ่ม</p>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[560px] text-[14px]">
@@ -313,21 +332,11 @@ export default function StatsPage() {
                   </tbody>
                 </table>
               </div>
-            </section>
+            </DashPanel>
           </div>
           <p className="mt-3 text-[12px] text-muted">คำนวณจากตารางกะ ใบลา และการจองที่บันทึกไว้ ณ ปัจจุบัน · ถ้าแก้ตารางกะหรือใบลาย้อนหลัง ตัวเลขของวันนั้นจะเปลี่ยนตาม</p>
         </>
       )}
     </AppShell>
-  );
-}
-
-function Kpi({ label, value, unit, color, tint, hint, wide }: { label: string; value: number; unit: string; color: string; tint?: string; hint?: string; wide?: boolean }) {
-  return (
-    <div className={`rounded-[20px] p-4 ring-1 ring-line ${wide ? "col-span-2 lg:col-span-1" : ""}`} style={{ background: tint ?? "#ffffff" }}>
-      <p className="text-[14px] font-bold text-ink">{label}</p>
-      <p className="mt-1 leading-none"><span className="text-3xl font-bold tabular-nums" style={{ color }}>{value}</span> <span className="text-[14px] font-semibold" style={{ color }}>{unit}</span></p>
-      {hint && <p className="mt-1 text-[12px] text-muted">{hint}</p>}
-    </div>
   );
 }

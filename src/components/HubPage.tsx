@@ -1,24 +1,24 @@
 "use client";
 
-// หน้ารวม Dashboard / รายงาน: การ์ดเรียงหมายเลขให้กดเลือก · เห็นเฉพาะการ์ดที่ตัวเองมีสิทธิ์เปิด (กฎเดียวกับเมนู)
+// หน้ารวมรายงาน: การ์ดเรียงหมายเลขให้กดเลือก · เห็นเฉพาะการ์ดที่ตัวเองมีสิทธิ์เปิด (กฎเดียวกับเมนู)
 import Link from "next/link";
 import { AppShell } from "./AppShell";
 import { useApp } from "./AuthProvider";
 import { Icon } from "./Icon";
 import { PageHelper } from "./Puinun";
 import { Empty } from "./ui";
-import { cardsFor, type HubId } from "@/lib/nav";
+import { cardsFor } from "@/lib/nav";
 import { useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
 
-export function HubPage({ hub }: { hub: HubId }) {
+export function HubPage() {
   const { profile, modules, loadingTeam, rtTeam, hr } = useApp();
   const { t } = useI18n();
-  const cards = cardsFor(hub, profile.role, modules, loadingTeam, rtTeam, hr);
-  const title = t(`nav.${hub}`);
+  const cards = cardsFor("reports", profile.role, modules, loadingTeam, rtTeam, hr);
+  const title = t("nav.reports");
   return (
-    <AppShell title={title} minRole="supervisor" hrToo={hub === "reports"} back="/">
-      <PageHelper pose={hub === "reports" ? "paper" : "point"} title={title}>{t(`hub.${hub}.help`)}</PageHelper>
+    <AppShell title={title} minRole="supervisor" hrToo back="/">
+      <PageHelper pose="paper" title={title}>{t("hub.reports.help")}</PageHelper>
       {cards.length === 0 ? (
         <Empty>{t("hub.empty")}</Empty>
       ) : (

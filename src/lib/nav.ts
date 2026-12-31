@@ -2,7 +2,7 @@
 import type { IconName } from "@/components/Icon";
 import { ROLE_RANK, noTimekeeping, type AppRole, type UnitModule } from "./types.ts";
 
-/** หน้ารวมที่มีการ์ดเรียงหมายเลขให้เลือก */
+/** เมนูที่รวมหลายหน้าไว้ด้วยกันตามหมายเลข: Dashboard = แถบหมายเลขในหน้า · รายงาน = หน้ารวมการ์ด */
 export type HubId = "dashboards" | "reports";
 
 export type NavItem = {
@@ -56,7 +56,7 @@ export const NAV_GROUPS: { id: "top" | "mine" | "time" | "staff" | "pull" | "man
     title: "เมนูหลัก",
     items: [
       { key: "home", href: "/", label: "หน้าหลัก", desc: "ภาพรวมของฉัน", icon: "home" },
-      { key: "dashboards", href: "/dashboard", label: "Dashboard", desc: "ดูภาพรวมและอันดับ เลือกตามหมายเลข", icon: "chart", minRole: "supervisor", hub: "dashboards" },
+      { key: "dashboards", href: "/dashboard", label: "Dashboard", desc: "ดูภาพรวมและอันดับ สลับตามหมายเลข", icon: "chart", minRole: "supervisor", hub: "dashboards" },
       { key: "reports", href: "/reports", label: "รายงาน", desc: "เลือกรายงานที่ต้องการ ดู พิมพ์ ส่งออก", icon: "clipboard", hub: "reports" },
     ],
   },
@@ -157,9 +157,9 @@ export function navFor(...who: Who) {
     items: g.items.flatMap((i) => {
       if (!sees(i, ...who)) return [];
       if (!i.hub) return [i];
-      // หน้ารวม: ไม่มีการ์ด = ไม่ขึ้นเมนู · มีใบเดียว = เปิดหน้านั้นเลย ไม่ต้องกดสองชั้น
+      // ไม่มีการ์ด = ไม่ขึ้นเมนู · Dashboard เปิดใบแรกเลย (สลับใบอื่นที่แถบหมายเลขในหน้า) · รายงานเปิดหน้ารวมการ์ด ยกเว้นมีใบเดียวเปิดหน้านั้นเลย
       const cards = cardsFor(i.hub, ...who);
-      return cards.length === 0 ? [] : [cards.length === 1 ? { ...i, href: cards[0].href } : i];
+      return cards.length === 0 ? [] : [cards.length === 1 || i.hub === "dashboards" ? { ...i, href: cards[0].href } : i];
     }),
   })).filter((g) => g.items.length);
 }
@@ -184,9 +184,9 @@ export function activeKey(pathname: string, groups: { items: NavItem[] }[]): str
   return pages.sort((a, b) => b.href.length - a.href.length)[0]?.key ?? null;
 }
 
-/** ปุ่มย้อนกลับ: หน้าที่เปิดจากการ์ด กลับไปหน้ารวม · หน้าอื่นกลับหน้าหลัก */
+/** ปุ่มย้อนกลับ: รายงานที่เปิดจากการ์ด กลับไปหน้ารวม · หน้าอื่น (รวม Dashboard ที่สลับกันด้วยแถบหมายเลข) กลับหน้าหลัก */
 export function backHref(pathname: string, groups: { items: NavItem[] }[]): string {
   const key = activeKey(pathname, groups);
-  const hub = groups.flatMap((g) => g.items).find((i) => i.key === key && i.hub);
+  const hub = groups.flatMap((g) => g.items).find((i) => i.key === key && i.hub === "reports");
   return hub && hub.href !== pathname ? hub.href : "/";
 }
