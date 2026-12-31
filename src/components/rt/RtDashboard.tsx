@@ -1,12 +1,13 @@
 "use client";
 
-// Dashboard ผลงานรถยก RT หน้าเดียว: อันดับของฉัน (สัปดาห์ + เดือน) · 3 อันดับแรก · ภาพรวมทีม 2 มุม · ความผิดพลาดที่ถูกหัก
+// Dashboard ผลงานหน้าเดียว (รถยก RT / พนักงานจัดงาน OP): อันดับของฉัน (สัปดาห์ + เดือน) · 3 อันดับแรก · ภาพรวมทีม 2 มุม · ความผิดพลาดที่ถูกหัก
 import { useState } from "react";
 import { FramedPhoto } from "@/components/FramedPhoto";
 import { Icon, type IconName } from "@/components/Icon";
 import { Puinun } from "@/components/Puinun";
 import { Alert, Badge, Button, Empty } from "@/components/ui";
 import { useI18n } from "@/i18n";
+import type { MsgKey } from "@/i18n/th";
 import { moveAnchor, n0, n1, type RtBoard, type RtGroup, type RtPerson, type RtTop, type RtView } from "@/lib/rt-performance";
 
 type Span = "week" | "month";
@@ -62,7 +63,7 @@ export function RtDashboard({ data, busy, onAnchor }: { data: RtView; busy: bool
       <details className="rounded-[18px] bg-white px-4 py-3 text-[14px] leading-relaxed text-ink/85 ring-1 ring-line">
         <summary className="min-h-8 cursor-pointer text-[15px] font-bold text-brand">{t("rt.how")}</summary>
         <ul className="mt-2 list-disc space-y-1.5 pl-5">
-          <li>{t("rt.howPoints", { off: n0(data.offPerHour) })}</li>
+          <li>{t("rt.howPoints", { jobs: t(data.team === "op" ? "rt.jobs.op" : "rt.jobs.rt"), off: n0(data.offPerHour) })}</li>
           <li>{t("rt.howSpeed")}</li>
           <li>{t("rt.howRank")}</li>
           <li>{t("rt.howTarget", { s: n1(data.speedTarget), m: n0(data.monthTarget) })}</li>
@@ -181,9 +182,13 @@ function Meter({ icon, title, value, unit, pct, target }: { icon: IconName; titl
 function Team({ b, data }: { b: RtBoard; data: RtView }) {
   const { t } = useI18n();
   const { team } = b;
+  const jobs: (readonly [MsgKey, number])[] =
+    data.team === "op"
+      ? [["rt.case", team.pallets.case ?? 0], ["rt.drag", team.pallets.drag ?? 0]]
+      : [["rt.receive", team.pallets.receive], ["rt.replen", team.pallets.replen], ["rt.pick", team.pallets.pick]];
   return (
     <section>
-      <h2 className="mb-2 px-1 text-[17px] font-bold">{t("rt.team", { n: team.people })}</h2>
+      <h2 className="mb-2 px-1 text-[17px] font-bold">{t("rt.team", { team: data.team === "op" ? "OP" : "RT", n: team.people })}</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Meter icon="clock" title={t("rt.speed")} value={team.speed === null ? "–" : n1(team.speed)} unit={t("rt.perHour")} pct={team.speed === null ? null : (team.speed / data.speedTarget) * 100} target={t("rt.target", { n: n1(data.speedTarget) })} />
         <Meter icon="box" title={t("rt.volume")} value={n0(team.avgVolume)} unit={t("rt.perPerson")} pct={b.pointsTarget ? (team.avgVolume / b.pointsTarget) * 100 : null} target={t("rt.target", { n: n0(b.pointsTarget) })} />
@@ -194,9 +199,9 @@ function Team({ b, data }: { b: RtBoard; data: RtView }) {
           <p className="mt-1 text-[14px]">{t("rt.cutRule")}</p>
         </div>
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[18px] bg-line ring-1 ring-line sm:grid-cols-4">
-        {([["rt.receive", team.pallets.receive], ["rt.replen", team.pallets.replen], ["rt.pick", team.pallets.pick], ["rt.offHours", team.offHours]] as const).map(([k, v]) => (
-          <div key={k} className="bg-white px-4 py-3">
+      <dl className={`mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[18px] bg-line ring-1 ring-line ${data.team === "op" ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+        {([...jobs, ["rt.offHours", team.offHours]] as const).map(([k, v], i) => (
+          <div key={k} className={`bg-white px-4 py-3 ${data.team === "op" && i === 2 ? "col-span-2 sm:col-span-1" : ""}`}>
             <dt className="text-[13px] text-muted">{t(k)}</dt>
             <dd className="num text-[21px] leading-tight font-bold">{k === "rt.offHours" ? n1(v) : n0(v)}</dd>
           </div>
@@ -223,6 +228,7 @@ function Mine({ p, data }: { p: RtPerson; data: RtView }) {
               <dd className="text-[28px] leading-none font-bold text-brand">{n0(p.points)}</dd>
             </div>
           </dl>
+          {data.team === "op" && <p className="num mt-3 text-[15px] font-semibold">{t("rt.myJobs", { a: n0(p.pallets.case ?? 0), b: n0(p.pallets.drag ?? 0) })}</p>}
           <p className="num mt-3 text-[15px]">{p.speed === null ? t("rt.noSpeed") : t("rt.mySpeed", { n: n1(p.speed), t: n1(data.speedTarget), h: n1(p.hours) })}</p>
           {p.group && <p className="mt-2 rounded-xl bg-sky px-3 py-2 text-[14px] leading-snug">{t(`rt.me.${p.group}`)}</p>}
           {p.mistakes.length > 0 && (

@@ -36,8 +36,8 @@ test("เลื่อนสัปดาห์/เดือน ไม่เกิ
   assert.deepEqual([n0(-400), n0(-0.2), n0(1234.6), n1(26.84)], ["-400", "0", "1,235", "26.8"]);
 });
 
-test("เมนูผลงานรถยก: RT คลัง 5/32 และหัวหน้าขึ้นไป · ตำแหน่งอื่นและหน้าร้านไม่เห็น", () => {
+test("เมนูผลงาน: RT และ OP คลัง 5/32 และหัวหน้าขึ้นไป · ตำแหน่งอื่นและหน้าร้านไม่เห็น", () => {
   const has = (role, mods, pos, wh) => navFor(role, mods, false, seesRtPerformance(pos, wh)).some((g) => g.items.some((i) => i.key === "rt-performance"));
-  assert.deepEqual([has("employee", ["pull"], "RT ", "WH5"), has("employee", ["pull"], "RT", "WH32"), has("supervisor", ["pull"], "Supervisor", "WH5")], [true, true, true]);
-  assert.deepEqual([has("employee", ["pull"], "CT", "WH5"), has("employee", ["pull"], "RT", "WH10"), has("employee", ["pull"], null, undefined), has("employee", [], "RT", "WH5")], [false, false, false, false]);
+  assert.deepEqual([has("employee", ["pull"], "RT ", "WH5"), has("employee", ["pull"], "RT", "WH32"), has("employee", ["pull"], "OP", "WH5"), has("supervisor", ["pull"], "Supervisor", "WH5")], [true, true, true, true]);
+  assert.deepEqual([has("employee", ["pull"], "CT", "WH5"), has("employee", ["pull"], "OP", "WH10"), has("employee", ["pull"], null, undefined), has("employee", [], "RT", "WH5")], [false, false, false, false]);
 });

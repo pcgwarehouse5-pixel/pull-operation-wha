@@ -85,9 +85,9 @@ export const NAV_GROUPS: { id: "mine" | "staff" | "pull" | "manage"; title: stri
 export const seesLoadingScores = (position: string | null | undefined, warehouseCode: string | null | undefined, hasScore: boolean) =>
   hasScore || (position?.trim() === "Team Load" && warehouseCode === "WH5");
 
-/** พนักงานคนนี้เห็นเมนูผลงานรถยกไหม: ตำแหน่ง RT ของคลัง 5 และ 32 */
+/** พนักงานคนนี้เห็นเมนูผลงานไหม: รถยก RT และพนักงานจัดงาน OP ของคลัง 5 และ 32 */
 export const seesRtPerformance = (position: string | null | undefined, warehouseCode: string | null | undefined) =>
-  position?.trim() === "RT" && (warehouseCode === "WH5" || warehouseCode === "WH32");
+  ["RT", "OP"].includes(position?.trim() ?? "") && (warehouseCode === "WH5" || warehouseCode === "WH32");
 
 /** สิทธิ์ HR (null = ไม่ใช่ HR) · office = บัญชี HR โดยเฉพาะ ไม่ลงเวลา ไม่อยู่ในตารางกะ */
 export type HrAccess = { office: boolean } | null;

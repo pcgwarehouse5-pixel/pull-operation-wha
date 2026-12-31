@@ -1,11 +1,13 @@
-// ผลงานรถยก RT (ข้อมูลและการคำนวณอยู่ที่แอป Warehouse Ops · ไฟล์นี้มีเฉพาะรูปแบบข้อมูลและการตรวจฟอร์มเวลางานนอก)
+// ผลงานรถยก RT และพนักงานจัดงาน OP (ข้อมูลและการคำนวณอยู่ที่แอป Warehouse Ops · ไฟล์นี้มีเฉพาะรูปแบบข้อมูลและการตรวจฟอร์มเวลางานนอก)
 // (ห้าม import แบบ "@/" เทสต์รันตรงด้วย node · ทดสอบที่ tests/rt-performance.test.mjs)
+export type RtTeamKey = "rt" | "op";
 export type RtGroup = "star" | "fast" | "busy" | "coach";
 export type RtPerson = {
   name: string; rank: number; total: number; points: number; pointsPct: number;
   systemPoints: number; offPoints: number; offHours: number; penalty: number; mistakes: { date: string; cause: string; points?: number }[];
   speed: number | null; speedPct: number | null; speedRank: number | null; hours: number; days: number;
-  pallets: { receive: number; replen: number; pick: number; other: number };
+  /** case = รายการที่จัด · drag = พาเลทที่ลากรับ (เฉพาะทีม OP) */
+  pallets: { receive: number; replen: number; pick: number; other: number; case?: number; drag?: number };
   group: RtGroup | null; daily: { date: string; points: number; speed: number | null }[]; up: { rank: number; gap: number } | null;
 };
 export type RtTop = { name: string; rank: number; points: number; speed: number | null; photo: string | null };
@@ -19,7 +21,8 @@ export type RtLog = {
   status: "pending" | "approved" | "rejected"; decided_by_name: string | null; decide_note: string | null;
 };
 export type RtView = {
-  boss: boolean; isRt: boolean; anchor: string; today: string; dataUntil: string | null; timeSource: string;
+  /** isRt = ผู้ใช้อยู่ในทีมที่แสดง (มีหน้าของตัวเองและลงงานนอกได้) */
+  boss: boolean; isRt: boolean; team?: RtTeamKey; anchor: string; today: string; dataUntil: string | null; timeSource: string;
   speedTarget: number; monthTarget: number; offPerHour: number; mistakePenalty: number;
   week: RtBoard; month: RtBoard; logs: RtLog[]; tasks: string[]; pendingOff: number;
 };
