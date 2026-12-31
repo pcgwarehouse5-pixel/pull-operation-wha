@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/AuthProvider";
 import { sb } from "./supabase";
+import { signedUrls } from "./signed-urls";
 import { frameTag, type Frame } from "./photo-frame";
 import { compressImage } from "./image-compress";
 import { IMAGE_RULES, MAX_ORIGINAL_IMAGE } from "./upload-rules";
@@ -51,8 +52,7 @@ export function usePhotoUrls(userIds: string[]): Map<string, string> {
       const { data } = await sb().rpc("photo_paths", { p_users: key.split(",") });
       const rows = (data ?? []) as { user_id: string; path: string }[];
       if (!rows.length) return live && setUrls(new Map());
-      const signed = await sb().storage.from(BUCKET).createSignedUrls(rows.map((r) => r.path), 3600);
-      const byPath = new Map((signed.data ?? []).filter((s) => s.signedUrl).map((s) => [s.path, s.signedUrl]));
+      const byPath = await signedUrls(BUCKET, rows.map((r) => r.path), (paths, ttl) => sb().storage.from(BUCKET).createSignedUrls(paths, ttl));
       if (live) setUrls(new Map(rows.filter((r) => byPath.has(r.path)).map((r) => [r.user_id, byPath.get(r.path)!])));
     })();
     return () => {
