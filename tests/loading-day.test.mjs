@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fmtScore, loadingWorkDate, myStanding } from "../src/lib/loading-day.ts";
-import { navFor, seesLoadingScores } from "../src/lib/nav.ts";
+import { cardsFor, navFor, seesLoadingScores } from "../src/lib/nav.ts";
 
 test("วันทำงานของงานโหลด: ตัด 08:00 · วันจันทร์ตัด 06:00 (ตรงกับ Warehouse Ops)", () => {
   const at = (s) => loadingWorkDate(new Date(s + "+07:00"));
@@ -25,7 +25,11 @@ test("อันดับของฉัน: จำนวนคน · อีก�
 });
 
 test("เมนูคะแนนทีมโหลด: คนที่มีคะแนน หรือ Team Load คลัง 5 · คลัง 32 รอมีคะแนนก่อน · หัวหน้าเห็นทุกคน · หน้าร้านไม่เห็น", () => {
-  const has = (role, mods, pos, wh, score = false) => navFor(role, mods, seesLoadingScores(pos, wh, score)).some((g) => g.items.some((i) => i.key === "loading-scores"));
+  // หัวหน้าเปิดจากการ์ดในหน้า Dashboard · พนักงานเปิดจากเมนูของตัวเอง
+  const has = (role, mods, pos, wh, score = false) => {
+    const who = [role, mods, seesLoadingScores(pos, wh, score)];
+    return (role === "employee" ? navFor(...who).flatMap((g) => g.items) : cardsFor("dashboards", ...who)).some((i) => i.key === "loading-scores");
+  };
   assert.equal(has("employee", ["pull"], "Team Load ", "WH5"), true);
   assert.equal(has("employee", ["pull"], "Team Load", "WH32"), false, "คลัง 32 ยังไม่มีคะแนน = ซ่อน");
   assert.equal(has("employee", ["pull"], "Team Load", "WH32", true), true, "คลัง 32 เริ่มมีคะแนน = ขึ้นเอง");

@@ -1,13 +1,15 @@
 "use client";
 
-// รายงาน (หัวหน้างานขึ้นไป): ภาพรวม / OT / เบี้ยขยัน / ค่าเดินทาง / การลา / ใบลงเวลา — ส่งออก CSV และพิมพ์ A4
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+// รายงานทีละเรื่อง (หัวหน้างานขึ้นไป): OT / เบี้ยขยัน / ค่าเดินทาง / การลา / ใบลงเวลา / แบบฟอร์มหน้าร้าน — ส่งออก CSV และพิมพ์ A4
+// เลือกจากการ์ดในหน้า /reports · แต่ละรายงานมีลิงก์ของตัวเอง (/reports/ot) · คลังและเดือนที่เลือกค้างไว้เมื่อสลับรายงาน
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { PageHelper } from "@/components/Puinun";
 import { useApp } from "@/components/AuthProvider";
-import { Alert, Badge, Button, Card, Empty, Loading, inputCls } from "@/components/ui";
+import { Alert, Button, Empty, Loading, inputCls } from "@/components/ui";
 import { Icon } from "@/components/Icon";
-import { errText, sb } from "@/lib/supabase";
+import { sb } from "@/lib/supabase";
 import { downloadCsv } from "@/lib/csv";
 import { shortDay, thaiDate, thaiTime } from "@/lib/format";
 import { useOptions, labelOf } from "@/lib/useOptions";
@@ -15,7 +17,10 @@ import { isGlobal } from "@/lib/types";
 import { addMonths, currentMonth, monthDates, thaiMonthLabel, todayIso } from "@/lib/shifts";
 import { TimesheetReport } from "@/components/timesheet/TimesheetReport";
 import { LeaveFormReport, ShiftPlanReport } from "@/components/shop/ShopReports";
-import { useWhModule } from "@/lib/useUnitModule";
+import { cardsFor } from "@/lib/nav";
+import { useRpc } from "@/lib/useRpc";
+import { useReportFilter } from "./ReportFilter";
+import type { ReportId } from "./report-ids";
 import { DAY_TYPE, fmtHours, otBuckets, otTotal, rateLabel, ratesOf, type TeamOtRow } from "@/lib/ot";
 import { paidTimes, shiftWindowMin, type BreakRule } from "@/lib/ot-times";
 import { settingAt } from "@/lib/timesheet";
@@ -23,25 +28,34 @@ import { useShiftDefs } from "@/lib/useShiftDefs";
 import { SignatureMark } from "@/components/signature/SignatureMark";
 import type { Signature } from "@/lib/signature";
 
-type Tab = "overview" | "ot" | "diligence" | "travel" | "leave" | "timesheet" | "leaveform" | "shiftplan";
 type Person = { user_id: string; employee_code: string; first_name_th: string; last_name_th: string | null; nickname: string | null; position: string | null; salary_code?: string | null };
 type Period = { start: string; end: string };
 const fullName = (p: Person) => [p.first_name_th, p.last_name_th].filter(Boolean).join(" ");
 const thai = (d: string) => thaiDate(`${d}T12:00:00+07:00`);
 const money = (n: number) => Number(n).toLocaleString("th-TH");
 
-export default function ReportsPage() {
-  const { profile: me, warehouses, myWarehouseIds, demo } = useApp();
-  const visible = useMemo(() => warehouses.filter((w) => w.is_active && (isGlobal(me.role) || myWarehouseIds.includes(w.id))), [warehouses, me.role, myWarehouseIds]);
-  const [tab, setTab] = useState<Tab>("overview");
-  const [wh, setWh] = useState((visible.find((w) => w.id === me.warehouse_id) ?? visible[0])?.id ?? "");
-  const [ym, setYm] = useState(currentMonth);
+const SHOP_ONLY: ReportId[] = ["leave-form", "shift-plan"];
+
+export default function ReportsPage({ report }: { report: ReportId }) {
+  const { profile: me, warehouses, units, myWarehouseIds, demo, modules, loadingTeam, rtTeam, hr } = useApp();
+  const shopOnly = SHOP_ONLY.includes(report);
+  // แบบฟอร์มหน้าร้าน: เลือกได้เฉพาะคลังในหน่วยงานที่เปิดเมนูนี้
+  const visible = useMemo(() => {
+    const shopUnits = units.filter((u) => u.modules.includes("shop_forms")).map((u) => u.id);
+    return warehouses.filter((w) => w.is_active && (isGlobal(me.role) || myWarehouseIds.includes(w.id)) && (!shopOnly || shopUnits.includes(w.unit_id ?? "")));
+  }, [warehouses, units, me.role, myWarehouseIds, shopOnly]);
+  const { wh: picked, setWh, ym: pickedYm, setYm } = useReportFilter();
+  const current = visible.find((w) => w.id === picked) ?? visible.find((w) => w.id === me.warehouse_id) ?? visible[0];
+  const wh = current?.id ?? "";
+  const whName = current?.name ?? "";
+  const whCode = current?.code ?? "";
+  // ใบแจ้งตารางกะเลือกเดือนหน้าได้ รายงานอื่นไม่เกินเดือนนี้
+  const maxYm = report === "shift-plan" ? addMonths(currentMonth(), 2) : currentMonth();
+  const ym = pickedYm > maxYm ? maxYm : pickedYm;
   const [period, setPeriod] = useState<Period | null>(null);
-  const whName = visible.find((w) => w.id === wh)?.name ?? "";
-  const whCode = visible.find((w) => w.id === wh)?.code ?? "";
-  // แบบฟอร์มหน้าร้าน: เฉพาะคลังในหน่วยงานที่เปิดเมนูนี้
-  const shop = useWhModule(wh, "shop_forms");
-  const tabNow: Tab = !shop && (tab === "leaveform" || tab === "shiftplan") ? "leave" : tab;
+  const cards = cardsFor("reports", me.role, modules, loadingTeam, rtTeam, hr);
+  const here = cards.find((c) => c.href === `/reports/${report}`);
+  const title = here?.label ?? "รายงาน";
 
   // รอบเงินเดือนของเดือนที่เลือก (ตามวันตัดรอบในหน้าตั้งค่า)
   useEffect(() => {
@@ -67,90 +81,69 @@ export default function ReportsPage() {
   const range = period ? { start: period.start, end: period.end < todayIso() ? period.end : todayIso() } : null;
 
   return (
-    <AppShell title="รายงาน" minRole="supervisor" wide>
-      <PageHelper pose="paper" title="รายงาน">
-        สรุปภาพรวม OT เบี้ยขยัน ค่าเดินทาง และการลา ส่งออก CSV หรือพิมพ์ A4 · แท็บ “ใบลงเวลา” พิมพ์ฟอร์มบริษัท (MOU ครึ่งเดือน / คนไทยเต็มเดือน)
-      </PageHelper>
-      <div className="mb-3 -mx-3 overflow-x-auto px-3 print:hidden">
-        <div className="flex w-max gap-1.5" role="tablist">
-          {(
-            [
-              ["overview", "ภาพรวม"],
-              ["ot", "สรุป OT"],
-              ["diligence", "เบี้ยขยัน"],
-              ["travel", "ค่าเดินทาง"],
-              ["leave", "สรุปการลา"],
-              ["timesheet", "ใบลงเวลา"],
-              ...(shop ? ([["leaveform", "แบบฟอร์มลางาน"], ["shiftplan", "ใบแจ้งตารางกะ"]] as const) : []),
-            ] as const
-          ).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tabNow === k} onClick={() => setTab(k)} className={`min-h-11 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap ${tabNow === k ? "bg-brand text-white" : "bg-white ring-1 ring-line"}`}>
-              {l}
-            </button>
-          ))}
+    <AppShell title={title} minRole="supervisor" wide>
+      <PageHelper pose="paper" title={here ? `${here.no}. ${title}` : title}>{here?.desc}</PageHelper>
+      <nav className="mb-3 -mx-3 overflow-x-auto px-3 print:hidden" aria-label="เลือกรายงาน">
+        <div className="flex w-max gap-1.5">
+          {cards.filter((c) => c.href.startsWith("/reports/")).map((c) => {
+            const on = c === here;
+            return (
+              <Link key={c.key} ref={on ? showTab : undefined} href={c.href} aria-current={on ? "page" : undefined} className={`flex min-h-11 items-center rounded-full px-4 text-[15px] font-semibold whitespace-nowrap ${on ? "bg-brand text-white" : "bg-white ring-1 ring-line"}`}>
+                {c.no}. {c.label}
+              </Link>
+            );
+          })}
         </div>
-      </div>
+      </nav>
 
-      {tabNow !== "overview" && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
-          {visible.length > 1 && (
-            <select className={`${inputCls} !w-auto`} value={wh} onChange={(e) => setWh(e.target.value)} aria-label="คลัง">
-              {visible.map((w) => (
-                <option key={w.id} value={w.id}>{w.name}</option>
-              ))}
-            </select>
-          )}
-          <Button variant="secondary" size="sm" aria-label="เดือนก่อน" onClick={() => setYm(addMonths(ym, -1))}>
-            <Icon name="back" size={18} />
-          </Button>
-          <span className="min-w-32 text-center font-bold text-brand">{thaiMonthLabel(ym)}</span>
-          <Button variant="secondary" size="sm" aria-label="เดือนถัดไป" disabled={tabNow === "shiftplan" ? ym >= addMonths(currentMonth(), 2) : ym >= currentMonth()} onClick={() => setYm(addMonths(ym, 1))}>
-            <Icon name="next" size={18} />
-          </Button>
-          {period && tabNow !== "timesheet" && tabNow !== "leaveform" && tabNow !== "shiftplan" && (
-            <span className="text-[14px] text-muted">
-              รอบ {thai(period.start)} – {thai(period.end)}
-              {range && range.end < period.end ? ` (ข้อมูลถึง ${thai(range.end)})` : ""}
-            </span>
-          )}
-        </div>
+      {!wh ? (
+        <Empty>{shopOnly ? "รายงานนี้ใช้เฉพาะคลังหน้าร้าน" : "ไม่มีคลังที่ดูแล"}</Empty>
+      ) : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
+            {visible.length > 1 && (
+              <select className={`${inputCls} !w-auto`} value={wh} onChange={(e) => setWh(e.target.value)} aria-label="คลัง">
+                {visible.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+            )}
+            <Button variant="secondary" size="sm" aria-label="เดือนก่อน" onClick={() => setYm(addMonths(ym, -1))}>
+              <Icon name="back" size={18} />
+            </Button>
+            <span className="min-w-32 text-center font-bold text-brand">{thaiMonthLabel(ym)}</span>
+            <Button variant="secondary" size="sm" aria-label="เดือนถัดไป" disabled={ym >= maxYm} onClick={() => setYm(addMonths(ym, 1))}>
+              <Icon name="next" size={18} />
+            </Button>
+            {period && report !== "timesheet" && !shopOnly && (
+              <span className="text-[14px] text-muted">
+                รอบ {thai(period.start)} – {thai(period.end)}
+                {range && range.end < period.end ? ` (ข้อมูลถึง ${thai(range.end)})` : ""}
+              </span>
+            )}
+          </div>
+
+          {report !== "timesheet" && !range && <Loading />}
+          {report === "ot" && range && <OtReport wh={wh} whName={whName} range={range} period={period!} />}
+          {report === "diligence" && range && <DiligenceReport wh={wh} whName={whName} month={`${ym}-01`} period={period!} />}
+          {report === "travel" && range && <TravelReport wh={wh} whName={whName} range={range} period={period!} />}
+          {report === "leave" && range && <LeaveReport wh={wh} whName={whName} period={period!} />}
+          {report === "timesheet" && <TimesheetReport key={`${wh}-${ym}`} wh={wh} whCode={whCode} ym={ym} />}
+          {report === "leave-form" && <LeaveFormReport key={`${wh}-${ym.slice(0, 4)}`} wh={wh} year={Number(ym.slice(0, 4))} />}
+          {report === "shift-plan" && <ShiftPlanReport key={`${wh}-${ym}`} wh={wh} ym={ym} />}
+        </>
       )}
-
-      {tabNow === "overview" && <Overview />}
-      {tabNow !== "overview" && tabNow !== "timesheet" && (!range || !wh) && <Loading />}
-      {tabNow === "ot" && range && wh && <OtReport wh={wh} whName={whName} range={range} period={period!} />}
-      {tabNow === "diligence" && range && wh && <DiligenceReport wh={wh} whName={whName} month={`${ym}-01`} period={period!} />}
-      {tabNow === "travel" && range && wh && <TravelReport wh={wh} whName={whName} range={range} period={period!} />}
-      {tabNow === "leave" && range && wh && <LeaveReport wh={wh} whName={whName} period={period!} />}
-      {tabNow === "timesheet" && wh && <TimesheetReport key={`${wh}-${ym}`} wh={wh} whCode={whCode} ym={ym} />}
-      {tabNow === "leaveform" && wh && <LeaveFormReport key={`${wh}-${ym.slice(0, 4)}`} wh={wh} year={Number(ym.slice(0, 4))} />}
-      {tabNow === "shiftplan" && wh && <ShiftPlanReport key={`${wh}-${ym}`} wh={wh} ym={ym} />}
     </AppShell>
   );
 }
 
-// ---------- ตัวช่วยร่วม ----------
-function useRpc<T>(fn: string, args: Record<string, unknown>, demoRows: () => T[]) {
-  const { demo } = useApp();
-  const [rows, setRows] = useState<T[] | null>(null);
-  const [err, setErr] = useState("");
-  const key = JSON.stringify(args);
-  const load = useCallback(async () => {
-    setRows(null);
-    setErr("");
-    if (demo) return setRows(demoRows());
-    const { data, error } = await sb().rpc(fn, JSON.parse(key));
-    if (error) setErr(errText(error));
-    setRows((data ?? []) as T[]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- demoRows เป็นค่าคงที่ของแต่ละรายงาน
-  }, [demo, fn, key]);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปลี่ยนเงื่อนไข
-    load();
-  }, [load]);
-  return { rows, err };
-}
+/** มือถือ: เลื่อนแถบให้เห็นรายงานที่เปิดอยู่ */
+const showTab = (el: HTMLAnchorElement | null) => {
+  const bar = el?.closest("nav");
+  if (el && bar) bar.scrollLeft = el.offsetLeft - (bar.clientWidth - el.offsetWidth) / 2;
+};
 
+// ---------- ตัวช่วยร่วม ----------
 function Toolbar({ onCsv, prints, note }: { onCsv?: () => void; prints: { label: string; onClick: () => void; disabled?: boolean }[]; note?: ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
@@ -195,80 +188,6 @@ const printNow = () => setTimeout(() => window.print(), 50);
 const tableCls = "print-table w-full min-w-[640px] border-collapse text-[14px]";
 const thCls = "border-b border-line bg-[#f6f8fc] px-2 py-2 text-left font-semibold";
 const tdCls = "border-b border-line px-2 py-1.5";
-
-// ---------- ภาพรวม ----------
-type Dash = { warehouse_id: string; code: string; name: string; headcount: number; scheduled: number; present: number; late: number; waiting: number; absent: number; on_leave: number; mtd_absent: number; mtd_leave_days: number; mtd_ot_hours: number; mtd_ot_pending: number };
-
-function Overview() {
-  const { demo } = useApp();
-  const [day] = useState(todayIso);
-  const { rows, err } = useRpc<Dash>("dashboard_summary", { p_date: day }, () => (demo?.PREVIEW_DASHBOARD ?? []) as Dash[]);
-  const total = (k: keyof Dash) => (rows ?? []).reduce((s, r) => s + Number(r[k]), 0);
-  return (
-    <>
-      <p className="mb-3 px-1 text-[15px] text-muted">วันนี้ {shortDay(day)} · ตั้งแต่ต้นเดือน {thaiMonthLabel(day.slice(0, 7))}</p>
-      {err && <div className="mb-3"><Alert tone="error">{err}</Alert></div>}
-      {!rows ? (
-        <Loading />
-      ) : !rows.length ? (
-        <Empty>ไม่มีคลังที่ดูแล</Empty>
-      ) : (
-        <>
-          {rows.length > 1 && (
-            <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Stat label="พนักงานทั้งหมด" value={total("headcount")} />
-              <Stat label="มาทำงานวันนี้" value={`${total("present")}/${total("scheduled")}`} tone="text-ok" />
-              <Stat label="ขาด/ยังไม่เข้า" value={total("absent") + total("waiting")} tone={total("absent") + total("waiting") ? "text-bad" : "text-muted"} />
-              <Stat label="OT อนุมัติแล้ว (ชม.)" value={fmtHours(total("mtd_ot_hours"))} tone="text-brand" />
-            </div>
-          )}
-          <div className="grid gap-3 lg:grid-cols-2">
-            {rows.map((r) => (
-              <Card key={r.warehouse_id}>
-                <div className="mb-3 flex items-center gap-2">
-                  <p className="text-lg font-bold text-brand">{r.name}</p>
-                  <Badge>{r.headcount} คน</Badge>
-                </div>
-                <p className="mb-1 text-[13px] font-semibold text-muted">วันนี้</p>
-                <div className="mb-3 grid grid-cols-4 gap-2 text-center">
-                  <Mini label="มาแล้ว" value={`${r.present}/${r.scheduled}`} tone="text-ok" />
-                  <Mini label="สาย" value={r.late} tone={r.late ? "text-[#7a5410]" : ""} />
-                  <Mini label="ขาด/ยังไม่เข้า" value={r.absent + r.waiting} tone={r.absent + r.waiting ? "text-bad" : ""} />
-                  <Mini label="ลา" value={r.on_leave} />
-                </div>
-                <p className="mb-1 text-[13px] font-semibold text-muted">ตั้งแต่ต้นเดือน</p>
-                <div className="grid grid-cols-4 gap-2 text-center">
-                  <Mini label="ขาด (คน-วัน)" value={r.mtd_absent} tone={r.mtd_absent ? "text-bad" : ""} />
-                  <Mini label="ลา (วัน)" value={Number(r.mtd_leave_days)} />
-                  <Mini label="OT (ชม.)" value={fmtHours(Number(r.mtd_ot_hours))} />
-                  <Mini label="OT/คน" value={r.headcount ? fmtHours(Math.round((Number(r.mtd_ot_hours) / r.headcount) * 10) / 10) : "-"} />
-                </div>
-                {r.mtd_ot_pending > 0 && <p className="mt-2 text-[13px] text-[#7a5410]">OT รออนุมัติ {r.mtd_ot_pending} รายการ (ยังไม่นับในยอด)</p>}
-              </Card>
-            ))}
-          </div>
-        </>
-      )}
-    </>
-  );
-}
-
-function Stat({ label, value, tone = "text-ink" }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <div className="rounded-2xl bg-white px-3 py-2.5 text-center ring-1 ring-line">
-      <p className={`text-2xl font-bold ${tone}`}>{value}</p>
-      <p className="text-[13px] text-muted">{label}</p>
-    </div>
-  );
-}
-function Mini({ label, value, tone = "" }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <div className="rounded-xl bg-paper px-1 py-2">
-      <p className={`text-lg font-bold ${tone}`}>{value}</p>
-      <p className="text-[12px] leading-tight text-muted">{label}</p>
-    </div>
-  );
-}
 
 // ---------- สรุป OT ----------
 function OtReport({ wh, whName, range, period }: { wh: string; whName: string; range: Period; period: Period }) {

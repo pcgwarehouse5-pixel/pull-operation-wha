@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { moveAnchor, n0, n1, nowHhmm, offDates, resolveOff, typeHhmm } from "../src/lib/rt-performance.ts";
-import { navFor, seesRtPerformance } from "../src/lib/nav.ts";
+import { cardsFor, navFor, seesRtPerformance } from "../src/lib/nav.ts";
 
 const at = (s) => Date.parse(`${s}:00+07:00`);
 const f = (o) => ({ task: "นับ Stock", date: "2026-12-25", from: "13:00", to: "15:30", ...o });
@@ -37,7 +37,11 @@ test("เลื่อนสัปดาห์/เดือน ไม่เกิ
 });
 
 test("เมนูผลงานรถยก: RT คลัง 5/32 และหัวหน้าขึ้นไป · ตำแหน่งอื่นและหน้าร้านไม่เห็น", () => {
-  const has = (role, mods, pos, wh) => navFor(role, mods, false, seesRtPerformance(pos, wh)).some((g) => g.items.some((i) => i.key === "rt-performance"));
+  // หัวหน้าเปิดจากการ์ดในหน้า Dashboard · พนักงานเปิดจากเมนูของตัวเอง
+  const has = (role, mods, pos, wh) => {
+    const who = [role, mods, false, seesRtPerformance(pos, wh)];
+    return (role === "employee" ? navFor(...who).flatMap((g) => g.items) : cardsFor("dashboards", ...who)).some((i) => i.key === "rt-performance");
+  };
   assert.deepEqual([has("employee", ["pull"], "RT ", "WH5"), has("employee", ["pull"], "RT", "WH32"), has("supervisor", ["pull"], "Supervisor", "WH5")], [true, true, true]);
   assert.deepEqual([has("employee", ["pull"], "CT", "WH5"), has("employee", ["pull"], "RT", "WH10"), has("employee", ["pull"], null, undefined), has("employee", [], "RT", "WH5")], [false, false, false, false]);
 });

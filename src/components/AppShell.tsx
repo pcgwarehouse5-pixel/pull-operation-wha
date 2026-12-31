@@ -17,7 +17,7 @@ import { LogoMark } from "./LogoMark";
 import { SheetGroups, SidebarGroups } from "./NavGroups";
 import { PickViewPerson, ViewBanner, ViewSwitcher } from "./ViewSwitcher";
 import { ROLE_RANK, fullName, type AppRole } from "@/lib/types";
-import { activeKey, bottomKeys, navFor, type NavItem } from "@/lib/nav";
+import { activeKey, backHref, bottomKeys, navFor, type NavItem } from "@/lib/nav";
 import { useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
 
@@ -64,7 +64,7 @@ export function AppShell({
   children,
   wide,
   narrow,
-  back = "/",
+  back,
   actions,
   minRole,
   hrToo,
@@ -75,7 +75,7 @@ export function AppShell({
   wide?: boolean | "full";
   /** หน้าฟอร์ม/หน้าส่วนตัวที่ใช้บนมือถือเป็นหลัก: กว้างปานกลาง อ่าน/กรอกง่าย */
   narrow?: boolean;
-  back?: string | null;
+  back?: string | null; // ไม่ใส่ = หน้าที่เปิดจากการ์ดกลับไปหน้ารวม หน้าอื่นกลับหน้าหลัก
   actions?: ReactNode;
   minRole?: AppRole; // บทบาทขั้นต่ำที่เปิดหน้านี้ได้ (ข้อมูลยังถูกกันซ้ำด้วยกฎในฐานข้อมูล)
   hrToo?: boolean; // ผู้ใช้สิทธิ์ HR เปิดได้ด้วย แม้บทบาทต่ำกว่า minRole
@@ -87,7 +87,8 @@ export function AppShell({
   const groups = navFor(profile.role, modules, loadingTeam, rtTeam, hr);
   const bottom = bottomKeys(profile.role, hr);
   const all = groups.flatMap((g) => g.items);
-  const active = activeKey(pathname);
+  const active = activeKey(pathname, groups);
+  const backTo = back === undefined ? backHref(pathname, groups) : back;
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickPerson, setPickPerson] = useState(false);
   const home = pathname === "/";
@@ -139,8 +140,8 @@ export function AppShell({
             </span>
           ) : (
             <>
-              {back && (
-                <Link href={back} className="-ml-1 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-white/90 hover:bg-white/10 lg:text-brand lg:hover:bg-brand/5" aria-label={t("common.back")}>
+              {backTo && (
+                <Link href={backTo} className="-ml-1 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-white/90 hover:bg-white/10 lg:text-brand lg:hover:bg-brand/5" aria-label={t("common.back")}>
                   <Icon name="back" />
                 </Link>
               )}

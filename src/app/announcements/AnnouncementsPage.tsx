@@ -13,7 +13,7 @@ import { loadAll } from "@/components/announcements/data";
 import { useI18n } from "@/i18n";
 import { errText, sb } from "@/lib/supabase";
 import { addDays, todayIso } from "@/lib/shifts";
-import { NAV_GROUPS } from "@/lib/nav";
+import { DASHBOARD_CARDS, NAV_GROUPS, REPORT_CARDS } from "@/lib/nav";
 import { compressImage } from "@/lib/image-compress";
 import { IMAGE_RULES, MAX_ORIGINAL_IMAGE } from "@/lib/upload-rules";
 import { ANN_BUCKET, groupAnnouncements, urlHost, validMenuPath, validUrl, type AnnouncementView, type LinkType } from "@/lib/announcements";
@@ -32,7 +32,9 @@ type Form = {
 };
 
 // เมนูในแอปที่เลือกเป็นปลายทางได้ (ทุกเมนู · ถ้าคนเปิดไม่มีสิทธิ์ หน้านั้นจะบอกเอง)
-const MENU_OPTIONS = NAV_GROUPS.flatMap((g) => g.items.map((i) => ({ href: i.href, label: `${g.title} · ${i.label}` })));
+const MENU_OPTIONS = [...NAV_GROUPS, { title: "Dashboard", items: DASHBOARD_CARDS }, { title: "รายงาน", items: REPORT_CARDS }]
+  .flatMap((g) => g.items.map((i) => ({ href: i.href, label: `${g.title} · ${i.label}` })))
+  .filter((m, n, all) => all.findIndex((x) => x.href === m.href) === n); // หน้าที่อยู่ทั้งในเมนูพนักงานและในการ์ด แสดงครั้งเดียว
 const menuLabel = (href: string | null) => MENU_OPTIONS.find((m) => m.href === href)?.label.split(" · ").pop() ?? href ?? "";
 
 export default function AnnouncementsPage() {

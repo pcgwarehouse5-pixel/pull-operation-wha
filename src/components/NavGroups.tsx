@@ -1,6 +1,7 @@
 "use client";
 
 // กลุ่มเมนูพับเก็บได้ (ผู้ใช้ขอ 28 พ.ย. 2569: เมนูเยอะ เลื่อนหายาก)
+// - กลุ่ม top (หน้าหลัก Dashboard รายงาน) อยู่บนสุด ไม่มีหัวกลุ่ม ไม่พับ
 // - กดหัวกลุ่ม = เปิด/พับ · กลุ่มที่มีหน้าที่เปิดอยู่เปิดเองเสมอ
 // - กลุ่มที่พับไว้ แสดงไอคอนเล็กของทุกเมนูในกลุ่มเป็นแถว แตะไปหน้านั้นได้ทันทีโดยไม่ต้องเปิดกลุ่ม
 // - จำว่าเปิดกลุ่มไหนไว้ในเครื่องนี้ (localStorage · ถ้าใช้ไม่ได้ก็ทำงานปกติ)
@@ -11,7 +12,7 @@ import type { NavItem } from "@/lib/nav";
 
 type Group = { id: string; items: NavItem[] };
 const KEY = "wha-nav-open-v1";
-export const GROUP_ICON: Record<string, IconName> = { mine: "user", staff: "users", pull: "forklift", manage: "gear" };
+export const GROUP_ICON: Record<string, IconName> = { mine: "user", time: "calendar", staff: "users", pull: "forklift", manage: "gear" };
 
 function readOpen(): Record<string, boolean> {
   try {
@@ -52,6 +53,19 @@ function Fold({ open, id, children }: { open: boolean; id: string; children: Rea
   );
 }
 
+function SideLink({ i, on, label, strong }: { i: NavItem; on: boolean; label: string; strong?: boolean }) {
+  return (
+    <Link
+      href={i.href}
+      aria-current={on ? "page" : undefined}
+      className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition ${strong ? "font-bold" : ""} ${on ? "bg-white font-semibold text-brand" : strong ? "text-white hover:bg-white/10" : "text-white/85 hover:bg-white/10"}`}
+    >
+      <Icon name={i.icon} size={20} className={on ? "text-brand" : "text-white/65"} />
+      {label}
+    </Link>
+  );
+}
+
 /** แถบซ้าย (จอใหญ่): พื้นกรมท่า */
 export function SidebarGroups({
   groups,
@@ -66,9 +80,13 @@ export function SidebarGroups({
 }) {
   const { isOpen, toggle, activeGroup } = useNavOpen(groups, active);
   const uid = useId();
+  const top = groups.find((g) => g.id === "top")?.items ?? [];
   return (
     <div className="space-y-1.5">
-      {groups.map((g) => {
+      <ul className="space-y-0.5 pb-1.5">
+        {top.map((i) => <li key={i.key}><SideLink i={i} on={active === i.key} label={label(i)} strong /></li>)}
+      </ul>
+      {groups.filter((g) => g.id !== "top").map((g) => {
         const open = isOpen(g.id);
         const panel = `${uid}-${g.id}`;
         const here = g.id === activeGroup;
@@ -109,21 +127,7 @@ export function SidebarGroups({
             )}
             <Fold open={open} id={panel}>
               <ul className="space-y-0.5 px-1.5 pb-2">
-                {g.items.map((i) => {
-                  const on = active === i.key;
-                  return (
-                    <li key={i.key}>
-                      <Link
-                        href={i.href}
-                        aria-current={on ? "page" : undefined}
-                        className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition ${on ? "bg-white font-semibold text-brand" : "text-white/85 hover:bg-white/10"}`}
-                      >
-                        <Icon name={i.icon} size={20} className={on ? "text-brand" : "text-white/65"} />
-                        {label(i)}
-                      </Link>
-                    </li>
-                  );
-                })}
+                {g.items.map((i) => <li key={i.key}><SideLink i={i} on={active === i.key} label={label(i)} /></li>)}
               </ul>
             </Fold>
           </section>
@@ -151,9 +155,27 @@ export function SheetGroups({
 }) {
   const { isOpen, toggle, activeGroup } = useNavOpen(groups, active);
   const uid = useId();
+  const top = groups.find((g) => g.id === "top")?.items ?? [];
   return (
     <div className="space-y-2.5">
-      {groups.map((g) => {
+      <ul className="grid gap-2" style={{ gridTemplateColumns: `repeat(${top.length}, minmax(0, 1fr))` }}>
+        {top.map((i) => (
+          <li key={i.key}>
+            <Link
+              href={i.href}
+              onClick={onPick}
+              aria-current={active === i.key ? "page" : undefined}
+              className={`flex h-full min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-[18px] bg-white px-1 py-2 text-center text-[15px] leading-tight font-bold text-ink ring-1 ${active === i.key ? "ring-2 ring-brand" : "ring-line"}`}
+            >
+              <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${active === i.key ? "bg-brand text-white" : "bg-sky text-brand"}`}>
+                <Icon name={i.icon} size={20} />
+              </span>
+              {label(i)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {groups.filter((g) => g.id !== "top").map((g) => {
         const open = isOpen(g.id);
         const panel = `${uid}-m-${g.id}`;
         const here = g.id === activeGroup;
