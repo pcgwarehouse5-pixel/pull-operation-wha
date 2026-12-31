@@ -34,6 +34,7 @@ export const DASHBOARD_CARDS: HubCard[] = [
   { no: 4, key: "pull-ranking", module: "pull", href: "/pull/ranking", label: "ลำดับทักษะพนักงาน", desc: "ในแต่ละตำแหน่ง ใครมีทักษะมากที่สุด แต่ละทักษะมีกี่คน", icon: "chart", minRole: "supervisor" },
   { no: 5, key: "loading-scores", href: "/loading-scores", label: "คะแนนทีมโหลด", desc: "คะแนนการโหลดของฉัน และอันดับเทียบกับเพื่อน", icon: "truck", short: "คะแนนโหลด", module: "pull", loadingTeam: true },
   { no: 6, key: "rt-performance", href: "/rt-performance", label: "ผลงาน RT · OP", desc: "อันดับ คะแนน ความเร็ว และลงเวลางานนอก", icon: "forklift", short: "ผลงาน", module: "pull", rtTeam: true },
+  { no: 7, key: "ot-dashboard", href: "/dashboard/ot", label: "บริหารจัดการ OT", desc: "คลังไหน ตำแหน่งไหน ใครใช้ OT มาก และใครเกินเกณฑ์ต่อสัปดาห์", icon: "ot", minRole: "supervisor" },
 ];
 
 export const REPORT_CARDS: HubCard[] = [

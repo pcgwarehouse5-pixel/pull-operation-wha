@@ -632,6 +632,8 @@ export const my: Record<MsgKey, string> = {
   "ls.updated": "နောက်ဆုံးရ အချက်အလက် {t}",
 
   // ---------- การทำงานผิดพลาด ----------
+  "nav.ot-dashboard": "OT စီမံခန့်ခွဲမှု",
+  "nav.ot-dashboard.desc": "မည်သည့်ဂိုဒေါင်၊ ရာထူး၊ မည်သူ OT များသည်၊ တစ်ပတ်ကန့်သတ်ချက် ကျော်သူများ",
   "nav.rt-performance": "RT · OP ရလဒ်",
   "nav.rt-performance.short": "ရလဒ်",
   "nav.rt-performance.desc": "အဆင့်၊ အမှတ်၊ အမြန်နှုန်းနှင့် ပြင်ပအလုပ်ချိန် မှတ်ရန်",

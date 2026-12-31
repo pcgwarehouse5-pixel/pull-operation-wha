@@ -630,6 +630,8 @@ export const th = {
   "ls.updated": "ข้อมูลล่าสุด {t}",
 
   // ---------- การทำงานผิดพลาด ----------
+  "nav.ot-dashboard": "บริหารจัดการ OT",
+  "nav.ot-dashboard.desc": "คลังไหน ตำแหน่งไหน ใครใช้ OT มาก และใครเกินเกณฑ์ต่อสัปดาห์",
   "nav.rt-performance": "ผลงาน RT · OP",
   "nav.rt-performance.short": "ผลงาน",
   "nav.rt-performance.desc": "อันดับ คะแนน ความเร็ว และลงเวลางานนอก",

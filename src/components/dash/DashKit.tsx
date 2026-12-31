@@ -20,8 +20,8 @@ export function useDashCards(): HubCard[] {
   return ROLE_RANK[profile.role] >= 2 ? cardsFor("dashboards", profile.role, modules, loadingTeam, rtTeam, hr) : [];
 }
 
-/** แถบหมายเลข 1–6: กดแล้วสลับ Dashboard ทันที · จอแคบเลื่อนซ้าย-ขวาได้ */
-function DashTabs({ cards }: { cards: HubCard[] }) {
+/** แถบหมายเลข: กดแล้วสลับ Dashboard ทันที · จอแคบเลื่อนซ้าย-ขวาได้ */
+export function DashTabs({ cards }: { cards: HubCard[] }) {
   const { t } = useI18n();
   const pathname = usePathname();
   const strip = useRef<HTMLDivElement>(null);

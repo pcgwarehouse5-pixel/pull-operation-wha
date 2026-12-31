@@ -12,6 +12,7 @@ import { inScope } from "@/lib/view-scope";
 import { useOptions } from "@/lib/useOptions";
 import { thaiDate } from "@/lib/format";
 import { isGlobal, isManager } from "@/lib/types";
+import { DEFAULT_LIMITS } from "@/lib/ot-dashboard";
 import { todayIso } from "@/lib/shifts";
 import { parseForm, type TimesheetForm } from "@/lib/timesheet";
 import { TimesheetFormFields } from "./TimesheetFormFields";
@@ -50,6 +51,8 @@ const META: Meta[] = [
   { group: "OT", key: "ot.break_minutes", label: "หักเวลาพักเมื่อทำงานวันหยุด", unit: "นาที", hint: "", kind: "number", min: 0, max: 120 },
   { group: "OT", key: "ot.break_after_minutes", label: "ทำงานวันหยุดครบกี่นาทีจึงหักพัก", unit: "นาที", hint: "", kind: "number", min: 0, max: 720 },
   { group: "OT", key: "ot.holiday_normal_hours", label: "ชั่วโมงปกติของการทำงานวันหยุด (กะที่ไม่มีเวลา เช่น OFF)", unit: "ชั่วโมง", hint: "ส่วนที่เกินคิดอัตรา OT วันหยุด", kind: "number", min: 1, max: 12 },
+  { group: "OT", key: "ot.week_limit_hours", label: "Dashboard OT: เกินเกณฑ์เมื่อ OT ต่อสัปดาห์มากกว่า", unit: "ชั่วโมง", hint: `ยังไม่ตั้ง = ใช้ ${DEFAULT_LIMITS.limit} ชั่วโมง · นับจันทร์-อาทิตย์ รวมชั่วโมงทำงานวันหยุด · ใช้เตือนในหน้า Dashboard เท่านั้น ไม่มีผลกับการคิดค่าแรง · ${LAW}`, kind: "number", min: 1, max: 100 },
+  { group: "OT", key: "ot.week_near_hours", label: "Dashboard OT: ใกล้เกณฑ์เมื่อ OT ต่อสัปดาห์ตั้งแต่", unit: "ชั่วโมง", hint: `ยังไม่ตั้ง = ใช้ ${DEFAULT_LIMITS.near} ชั่วโมง · ควรน้อยกว่าค่าเกินเกณฑ์`, kind: "number", min: 1, max: 100 },
   { group: "OT", key: "ot.max_hours_per_day", label: "เพดานชั่วโมงต่อวัน (กันคำนวณผิด)", unit: "ชั่วโมง", hint: "", kind: "number", min: 1, max: 24 },
   { group: "เบี้ยขยัน/ค่าเดินทาง", key: "payroll.cutoff_day", label: "วันตัดรอบเงินเดือน", unit: "", hint: "0 = ทั้งเดือน (1–สิ้นเดือน) · 20 = รอบ 21 ของเดือนก่อน ถึง 20", kind: "number", min: 0, max: 28 },
   { group: "เบี้ยขยัน/ค่าเดินทาง", key: "diligence.steps", label: "เบี้ยขยันขั้นบันได (บาท/เดือน)", hint: "เดือนที่ 1, 2, 3... ที่ไม่มีเหตุติดต่อกัน", kind: "steps" },

@@ -24,10 +24,10 @@ test("พนักงานทั่วไป: เมนูเดิม ไม�
   assert.deepEqual(nos("reports", who("employee", WHA)), []);
 });
 
-test("หัวหน้าขึ้นไปของ WHA: Dashboard ครบ 6 ใบ รายงาน 1–5 · ใบเตือนเฉพาะผู้ดูแลสูงสุดและ HR", () => {
+test("หัวหน้าขึ้นไปของ WHA: Dashboard ครบ 7 ใบ รายงาน 1–5 · ใบเตือนเฉพาะผู้ดูแลสูงสุดและ HR", () => {
   for (const role of BOSSES) {
     const w = who(role, WHA);
-    assert.deepEqual(nos("dashboards", w), [1, 2, 3, 4, 5, 6], role);
+    assert.deepEqual(nos("dashboards", w), [1, 2, 3, 4, 5, 6, 7], role);
     assert.deepEqual(nos("reports", w), role === "super_admin" ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5], role);
     assert.equal(item(w, "dashboards").href, "/dashboard/overview", "กดเมนูแล้วเห็น Dashboard ใบแรกเลย");
     assert.equal(item(w, "reports").href, "/reports");
@@ -37,9 +37,9 @@ test("หัวหน้าขึ้นไปของ WHA: Dashboard ครบ 
   assert.deepEqual(nos("reports", who("supervisor", WHA, { hr: HR })), [1, 2, 3, 4, 5, 6]);
 });
 
-test("หน้าร้าน: ไม่มีของ Pull · รายงานมีแบบฟอร์มหน้าร้าน · Dashboard มีใบเดียวจึงเปิดหน้านั้นเลย", () => {
+test("หน้าร้าน: ไม่มีของ Pull · รายงานมีแบบฟอร์มหน้าร้าน · Dashboard มีใบ 1 กับ 7", () => {
   const w = who("supervisor", SHOP);
-  assert.deepEqual([nos("dashboards", w), nos("reports", w)], [[1], [1, 2, 3, 4, 5, 7, 8]]);
+  assert.deepEqual([nos("dashboards", w), nos("reports", w)], [[1, 7], [1, 2, 3, 4, 5, 7, 8]]);
   assert.equal(item(w, "dashboards").href, "/dashboard/overview");
   assert.ok(!navFor(...w).some((g) => g.id === "pull"));
   assert.deepEqual(nos("reports", who("super_admin", [...WHA, ...SHOP])), [1, 2, 3, 4, 5, 6, 7, 8]);

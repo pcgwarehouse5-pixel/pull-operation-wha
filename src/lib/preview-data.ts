@@ -599,3 +599,6 @@ const warnRows = [
 export const previewWarningReport = (from: string, to: string): import("./warning-report").WarningReport => ({
   synced_at: new Date().toISOString(), rows: warnRows.filter((r) => r.issued_on >= from && r.issued_on <= to),
 });
+
+// ---------- Dashboard OT (ดู preview-ot.ts) ----------
+export * from "./preview-ot";
