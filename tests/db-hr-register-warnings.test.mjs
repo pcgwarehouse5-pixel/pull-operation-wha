@@ -116,12 +116,16 @@ test("ตัวส่งฝั่ง Warehouse Ops: ออก/เซ็น/ย�
     create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $$ insert into net.sent (url, body) values (url, body); select 1::bigint $$;
     create table cron.job (jobname text primary key, schedule text, command text);
     create function cron.schedule(a text, b text, c text) returns bigint language sql as $$ insert into cron.job values (a, b, c) on conflict (jobname) do update set schedule = b; select 1::bigint $$;
+    create table public.employee_mistakes (id uuid primary key);
     create table public.workforce_link (id int primary key);
     create function public.workforce_send(p_fn text, p_body jsonb) returns void language sql security definer as
       $$ select net.http_post('https://x.test/rest/v1/rpc/' || p_fn, p_body || jsonb_build_object('p_token', '${TOKEN}', 'p_sent_at', clock_timestamp()), '{}', 1) $$;
     create table public.warning_letters (id uuid primary key, letter_no int, employee_code text, employee_name text, level text, level_no smallint, hr_code text, hr_detail text,
       rule_label text, fact text, points numeric, incident_date date, issued_on date, issued_by_name text, status text default 'issued', acked_at timestamptz, sig_path text);`);
   const sql = fs.readFileSync(new URL("../integrations/warehouse-ops/03_push_warning_report.sql", import.meta.url), "utf8");
+  const wrong = new PGlite();
+  await assert.rejects(wrong.exec(sql), /เปิดผิดโปรเจกต์/);
+  assert.doesNotMatch(sql, /\bdrop\b/i, "Supabase จะขึ้นกล่องเตือนขวางการรัน");
   await ops.exec(sql);
   await ops.exec(sql); // รันซ้ำได้
   const last = async () => (await rows(ops, `select url, body from net.sent order by n desc limit 1`))[0];

@@ -7,12 +7,12 @@
 --   • ส่งเฉพาะ: เลขที่ใบ · รหัสและชื่อพนักงาน · ระดับและครั้งที่ · เรื่อง (กฎคลังและข้อระเบียบ HR) · วันที่เกิดเหตุ/ออกใบ · เซ็นเมื่อไร
 --   • ไม่ส่ง: ข้อเท็จจริงที่หัวหน้าเขียน · คนที่ออกใบ · คะแนน · ลายเซ็น
 --   • ส่งไม่สำเร็จ = การออกใบเตือนยังทำงานปกติ · ไม่แก้ตารางหรือฟังก์ชันเดิม (เพิ่มของใหม่อย่างเดียว)
---   ยกเลิกการเชื่อม:
---     drop trigger if exists trg_zz_warning_report_push on public.warning_letters;
---     select cron.unschedule('workforce-warning-report');
---     drop function if exists public.warning_report_push_trg(), public.push_warning_report_to_workforce();
+--   วิธียกเลิกการเชื่อม: ดู docs/คู่มือสรุปใบเตือน.md · ตรวจผล: 04_check_warning_report.sql
 -- =====================================================================
 do $$ begin
+  if to_regclass('public.employee_mistakes') is null then
+    raise exception 'เปิดผิดโปรเจกต์: นี่ไม่ใช่ฐานข้อมูลของ Warehouse Ops ให้สลับโปรเจกต์ที่มุมบนซ้าย แล้วรันใหม่';
+  end if;
   if to_regclass('public.workforce_link') is null or to_regprocedure('public.workforce_send(text, jsonb)') is null then
     raise exception 'ยังไม่ได้รันไฟล์ 01_push_mistakes ก่อน';
   end if;
@@ -49,8 +49,7 @@ begin
 end $$;
 revoke execute on function public.push_warning_report_to_workforce(), public.warning_report_push_trg() from public, anon, authenticated;
 
-drop trigger if exists trg_zz_warning_report_push on public.warning_letters;
-create trigger trg_zz_warning_report_push after insert or update or delete on public.warning_letters
+create or replace trigger trg_zz_warning_report_push after insert or update or delete on public.warning_letters
   for each statement execute function public.warning_report_push_trg();
 
 select cron.schedule('workforce-warning-report', '3-59/10 * * * *', 'select public.push_warning_report_to_workforce()');
