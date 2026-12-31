@@ -29,7 +29,7 @@ test("หัวหน้าขึ้นไปของ WHA: Dashboard ครบ 
     const w = who(role, WHA);
     assert.deepEqual(nos("dashboards", w), [1, 2, 3, 4, 5, 6], role);
     assert.deepEqual(nos("reports", w), role === "super_admin" ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5], role);
-    assert.equal(item(w, "dashboards").href, "/dashboard");
+    assert.equal(item(w, "dashboards").href, "/dashboard/overview", "กดเมนูแล้วเห็น Dashboard ใบแรกเลย");
     assert.equal(item(w, "reports").href, "/reports");
     for (const c of [...DASHBOARD_CARDS, ...REPORT_CARDS]) assert.ok(!keys(w).includes(c.key), `${role} เห็น ${c.key} ซ้ำทั้งเมนูและการ์ด`);
     assert.equal(keys(w).includes("pull-settings"), role !== "supervisor", role);
@@ -60,10 +60,10 @@ test("ปุ่มแถบล่างมือถือทุกปุ่ม�
     for (const k of bottomKeys(w[0], w[4])) assert.ok(keys(w).includes(k), `${w[0]}: ${k}`);
 });
 
-test("ไฮไลต์เมนูและปุ่มย้อนกลับ: หัวหน้าไปหน้ารวม · พนักงานยังเป็นเมนูของตัวเอง", () => {
+test("ไฮไลต์เมนูและปุ่มย้อนกลับ: รายงานกลับหน้ารวม Dashboard กลับหน้าหลัก · พนักงานยังเป็นเมนูของตัวเอง", () => {
   const boss = navFor(...who("super_admin", [...WHA, ...SHOP]));
   const at = (p, g = boss) => [activeKey(p, g), backHref(p, g)];
-  for (const c of DASHBOARD_CARDS) assert.deepEqual(at(c.href), ["dashboards", "/dashboard"], c.href);
+  for (const c of DASHBOARD_CARDS) assert.deepEqual(at(c.href), ["dashboards", "/"], c.href);
   for (const c of REPORT_CARDS) assert.deepEqual(at(c.href), ["reports", "/reports"], c.href);
   assert.deepEqual([at("/dashboard"), at("/reports")], [["dashboards", "/"], ["reports", "/"]]);
   assert.deepEqual([at("/"), at("/pull"), at("/pull/skill/CT"), at("/pull/workload")].map((x) => x[0]), ["home", "pull-board", "pull-board", "pull-workload"]);

@@ -8,5 +8,5 @@ export const instant = false;
 export default async function Page({ params }: PageProps<"/reports/[report]">) {
   const { report } = await params;
   const id = REPORT_IDS.find((r) => r === report);
-  return id ? <ReportsPage report={id} /> : <HubPage hub="reports" />; // ลิงก์ผิด: ให้เลือกจากหน้ารวม
+  return id ? <ReportsPage report={id} /> : <HubPage />; // ลิงก์ผิด: ให้เลือกจากหน้ารวม
 }

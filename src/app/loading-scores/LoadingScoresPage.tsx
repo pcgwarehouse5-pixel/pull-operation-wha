@@ -5,27 +5,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AuthProvider";
-import { Icon } from "@/components/Icon";
-import { PageHelper, Puinun } from "@/components/Puinun";
-import { Alert, Badge, Button, Loading } from "@/components/ui";
+import { DashHero, DashPanel, HeroPills, HeroStepper, MainTile, NumTile, TopThree, type Mood } from "@/components/dash/DashKit";
+import { Puinun } from "@/components/Puinun";
+import { Alert, Badge, Loading } from "@/components/ui";
 import { localizeError, useI18n } from "@/i18n";
 import { fmtScore, loadingWorkDate, myStanding, type ScoreRow } from "@/lib/loading-day";
 import { loadLoadingScores, type LoadingBoards } from "@/lib/loading-scores";
 import { addDays, addMonths, monthDates } from "@/lib/shifts";
 import { errText } from "@/lib/supabase";
+import { ROLE_RANK } from "@/lib/types";
 
 type Span = "day" | "month";
 type Kind = "lead" | "crew";
 
 export default function LoadingScoresPage() {
-  const { demo, viewAs } = useApp();
+  const { demo, viewAs, profile } = useApp();
   const { t, fmt } = useI18n();
   const today = loadingWorkDate();
   const [span, setSpan] = useState<Span>("month");
   const [day, setDay] = useState(today);
   const ym = day.slice(0, 7);
   const from = span === "day" ? day : `${ym}-01`;
-  const to = span === "day" ? day : monthDates(ym).at(-1)!;
+  const to = span === "day" ? day : `${monthDates(ym).at(-1)}`;
   const key = `${from}|${to}`;
   const [got, setGot] = useState<{ key: string; data: LoadingBoards } | null>(null);
   const [err, setErr] = useState("");
@@ -61,27 +62,46 @@ export default function LoadingScoresPage() {
   };
   const mine = data && !viewAs ? (["lead", "crew"] as Kind[]).filter((k) => data[k].some((r) => r.me)) : [];
 
+  const boss = ROLE_RANK[profile.role] >= 2;
+  const avg = (rows: ScoreRow[]) => (rows.length ? fmtScore(rows.reduce((s, r) => s + r.score, 0) / rows.length) : "–");
+  // คนเดียวกันอาจอยู่ทั้งสองกลุ่ม นับครั้งเดียว
+  const cut = data ? new Set([...data.lead, ...data.crew].filter((r) => r.cut).map((r) => r.name)).size : 0;
+  const first = data?.crew[0] ?? data?.lead[0];
+  const talk: { mood: Mood; say: string[] } =
+    !data ? (err ? { mood: "worry", say: [t("dash.failed")] } : { mood: "ok", say: [t("dash.loading")] })
+    : !first ? { mood: "ok", say: [t("ls.sayNone")] }
+    : { mood: cut ? "ok" : "good", say: [t("ls.sayTop"), first.name, cut ? t("ls.sayCut", { n: cut }) : t("ls.sayClean")] };
+
   return (
     <AppShell title={t("nav.loading-scores")}>
-      <PageHelper pose="team" title={t("nav.loading-scores")}>{t("ls.helper")}</PageHelper>
-      <div className="mb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5">
-        <div className="flex rounded-full bg-white p-1 ring-1 ring-line" role="group" aria-label={t("ls.span")}>
-          {(["day", "month"] as Span[]).map((s) => (
-            <button key={s} type="button" aria-pressed={span === s} onClick={() => setSpan(s)} className={`min-h-11 rounded-full px-5 text-[15px] font-semibold ${span === s ? "bg-brand text-white" : "text-muted"}`}>
-              {t(s === "day" ? "ls.day" : "ls.month")}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" aria-label={t(span === "day" ? "ls.prevDay" : "common.prevMonth")} onClick={() => move(-1)}>
-            <Icon name="back" size={18} />
-          </Button>
-          <span className="min-w-44 text-center text-[18px] font-bold text-brand">{span === "day" ? fmt.date(day) : fmt.month(ym)}</span>
-          <Button variant="secondary" size="sm" aria-label={t(span === "day" ? "ls.nextDay" : "common.nextMonth")} disabled={atEnd} onClick={() => move(1)}>
-            <Icon name="next" size={18} />
-          </Button>
-        </div>
-      </div>
+      <DashHero
+        cardKey="loading-scores"
+        sub={t("ls.helper")}
+        {...talk}
+        filters={
+          <>
+            <HeroPills label={t("ls.span")} value={span} onChange={setSpan} options={[{ key: "day", label: t("ls.day") }, { key: "month", label: t("ls.month") }]} />
+            <HeroStepper
+              text={span === "day" ? fmt.date(day) : fmt.month(ym)}
+              prev={t(span === "day" ? "ls.prevDay" : "common.prevMonth")}
+              next={t(span === "day" ? "ls.nextDay" : "common.nextMonth")}
+              onPrev={() => move(-1)}
+              onNext={() => move(1)}
+              nextOff={atEnd}
+            />
+          </>
+        }
+      >
+        {boss && (
+          <>
+            <MainTile full icon="users" title={t("ls.kCrew")} value={data ? data.crew.length : "–"} unit={t("ls.person")} />
+            <NumTile icon="user" title={t("ls.kLead")} value={data ? data.lead.length : "–"} unit={t("ls.person")} />
+            <NumTile icon="chart" title={t("ls.kAvgCrew")} value={data ? avg(data.crew) : "–"} unit={t("ls.perPerson")} />
+            <NumTile icon="chart" title={t("ls.kAvgLead")} value={data ? avg(data.lead) : "–"} unit={t("ls.perPerson")} />
+            <NumTile icon="alert" title={t("ls.kCut")} value={data ? cut : "–"} unit={t("ls.person")} tone={cut ? "text-bad" : ""} />
+          </>
+        )}
+      </DashHero>
       {err && <div className="mb-3"><Alert tone="error">{err}</Alert></div>}
       {!data ? (
         !err && <Loading />
@@ -92,7 +112,7 @@ export default function LoadingScoresPage() {
               {mine.map((k) => <MyScore key={k} rows={data[k]} title={t(k === "lead" ? "ls.lead" : "ls.crew")} />)}
             </div>
           ) : (
-            !viewAs && (data.lead.length > 0 || data.crew.length > 0) && <p className="mb-5 rounded-2xl bg-white px-4 py-3 text-[15px] text-muted ring-1 ring-line">{t("ls.noMine")}</p>
+            !viewAs && !boss && (data.lead.length > 0 || data.crew.length > 0) && <p className="mb-5 rounded-2xl bg-white px-4 py-3 text-[15px] text-muted ring-1 ring-line">{t("ls.noMine")}</p>
           )}
           <div className="grid items-start gap-5 lg:grid-cols-2">
             <Board title={t("ls.crew")} hint={t("ls.crewHint")} rows={data.crew} />
@@ -131,11 +151,9 @@ function Board({ title, hint, rows }: { title: string; hint: string; rows: Score
   const { t } = useI18n();
   const max = Math.max(rows[0]?.score ?? 0, 1); // คะแนนติดลบได้
   return (
-    <section>
-      <div className="flex items-baseline justify-between gap-2 px-1">
-        <h2 className="text-[17px] font-bold">{title}</h2>
-        <span className="shrink-0 text-[13px] text-muted">{t("common.people", { n: rows.length })}</span>
-      </div>
+    <div className="min-w-0 space-y-4">
+    {rows.length > 0 && <TopThree title={`TOP 3 ${title}`} empty={t("ls.none")} items={rows.slice(0, 3).map((r, i) => ({ id: String(i), rank: r.rank, name: r.name, value: fmtScore(r.score), unit: t("rt.pts"), pill: t("ls.units", { n: fmtScore(r.units) }) }))} />}
+    <DashPanel icon="users" title={title} note={t("common.people", { n: rows.length })}>
       <p className="mb-2 px-1 text-[13px] text-muted">{hint}</p>
       {rows.length === 0 ? (
         <p className="rounded-2xl bg-white px-4 py-3 text-[15px] text-muted ring-1 ring-line">{t("ls.none")}</p>
@@ -162,6 +180,7 @@ function Board({ title, hint, rows }: { title: string; hint: string; rows: Score
           ))}
         </ol>
       )}
-    </section>
+    </DashPanel>
+    </div>
   );
 }
