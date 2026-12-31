@@ -5,7 +5,7 @@
 // - กดหัวกลุ่ม = เปิด/พับ · กลุ่มที่มีหน้าที่เปิดอยู่เปิดเองเสมอ
 // - กลุ่มที่พับไว้ แสดงไอคอนเล็กของทุกเมนูในกลุ่มเป็นแถว แตะไปหน้านั้นได้ทันทีโดยไม่ต้องเปิดกลุ่ม
 // - จำว่าเปิดกลุ่มไหนไว้ในเครื่องนี้ (localStorage · ถ้าใช้ไม่ได้ก็ทำงานปกติ)
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ComponentProps } from "react";
 import Link from "next/link";
 import { Icon, type IconName } from "./Icon";
 import type { NavItem } from "@/lib/nav";
@@ -53,16 +53,26 @@ function Fold({ open, id, children }: { open: boolean; id: string; children: Rea
   );
 }
 
+/**
+ * ลิงก์ในแถบซ้าย: เตรียมหน้าไว้ล่วงหน้าเฉพาะเมนูที่กำลังจะกด (เมาส์ชี้ แตะ หรือเลื่อนด้วยแป้นพิมพ์)
+ * ปกติ Next เตรียมทุกลิงก์ที่เห็นบนจอ แถบนี้มีได้ถึง 25 เมนู = ยิงขอเซิร์ฟเวอร์หลายสิบครั้งทุกครั้งที่เปิดหน้า
+ */
+function SidebarLink(props: Omit<ComponentProps<typeof Link>, "prefetch">) {
+  const [near, setNear] = useState(false);
+  const warm = () => setNear(true);
+  return <Link {...props} prefetch={near ? null : false} onMouseEnter={warm} onTouchStart={warm} onFocus={warm} />;
+}
+
 function SideLink({ i, on, label, strong }: { i: NavItem; on: boolean; label: string; strong?: boolean }) {
   return (
-    <Link
+    <SidebarLink
       href={i.href}
       aria-current={on ? "page" : undefined}
       className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition ${strong ? "font-bold" : ""} ${on ? "bg-white font-semibold text-brand" : strong ? "text-white hover:bg-white/10" : "text-white/85 hover:bg-white/10"}`}
     >
       <Icon name={i.icon} size={20} className={on ? "text-brand" : "text-white/65"} />
       {label}
-    </Link>
+    </SidebarLink>
   );
 }
 
@@ -113,14 +123,14 @@ export function SidebarGroups({
               <ul className="flex flex-wrap gap-1 px-3 pt-0.5 pb-2 pl-[3.1rem]" aria-label={`ทางลัด ${title(g.id)}`}>
                 {g.items.map((i) => (
                   <li key={i.key}>
-                    <Link
+                    <SidebarLink
                       href={i.href}
                       title={label(i)}
                       aria-label={label(i)}
                       className="flex h-8 w-8 items-center justify-center rounded-lg text-white/70 hover:bg-white/15 hover:text-white focus-visible:bg-white/15"
                     >
                       <Icon name={i.icon} size={17} />
-                    </Link>
+                    </SidebarLink>
                   </li>
                 ))}
               </ul>
