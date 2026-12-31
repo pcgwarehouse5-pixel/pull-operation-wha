@@ -18,3 +18,18 @@ export async function fetchPagesFast<T>(page: Page, size = 1000, parallel = 4): 
     }
   }
 }
+
+type Rpc = PromiseLike<{ data: unknown; error: unknown }> & { order: (col: string) => Rpc; range: (from: number, to: number) => Rpc };
+type RpcClient = { rpc: (fn: string, args: Record<string, unknown>) => unknown };
+
+/**
+ * เรียกฟังก์ชันสรุปในฐานข้อมูลให้ได้ครบทุกแถว (Supabase ส่งครั้งละไม่เกิน 1,000 แถว ที่เกินจะหายไปเงียบๆ ทำให้ยอดรวมขาด)
+ * order ต้องระบุแถวได้ไม่ซ้ำกัน เช่น คน + วันที่ ไม่อย่างนั้นแถวตรงรอยต่อหน้าอาจซ้ำหรือหาย
+ * parallel = จำนวนหน้าที่ดึงพร้อมกัน (ปกติทีละหน้า เพราะฐานข้อมูลต้องคำนวณใหม่ทุกครั้งที่เรียก)
+ */
+export function fetchRpcAll<T>(client: RpcClient, fn: string, args: Record<string, unknown>, order: readonly string[], parallel = 1): Promise<T[]> {
+  return fetchPagesFast<T>((from, to) => order.reduce((q, col) => q.order(col), client.rpc(fn, args) as Rpc).range(from, to), 1000, parallel);
+}
+
+/** ลำดับแถวของ warehouse_ot และ warehouse_attendance: ตำแหน่ง → รหัส → วันที่ (เหมือนที่ฐานข้อมูลเรียงไว้เดิม) */
+export const PERSON_DAY_ORDER = ["position", "employee_code", "user_id", "work_date"] as const;

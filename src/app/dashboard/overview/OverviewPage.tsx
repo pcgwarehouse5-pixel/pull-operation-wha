@@ -18,7 +18,7 @@ export default function OverviewPage() {
   const { demo } = useApp();
   const { t } = useI18n();
   const [day] = useState(todayIso);
-  const { rows, err } = useRpc<Dash>("dashboard_summary", { p_date: day }, () => (demo?.PREVIEW_DASHBOARD ?? []) as Dash[]);
+  const { rows, err } = useRpc<Dash>("dashboard_summary", { p_date: day }, ["code", "warehouse_id"], () => (demo?.PREVIEW_DASHBOARD ?? []) as Dash[]);
   const total = (k: keyof Dash) => (rows ?? []).reduce((s, r) => s + Number(r[k]), 0);
   const n = (v: ReactNode) => (rows ? v : "–");
   const [people, scheduled, present, missing, pending, ot] = [total("headcount"), total("scheduled"), total("present"), total("absent") + total("waiting"), total("mtd_ot_pending"), total("mtd_ot_hours")];

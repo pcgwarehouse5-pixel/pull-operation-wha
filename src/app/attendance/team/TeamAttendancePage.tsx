@@ -1,7 +1,7 @@
 "use client";
 
 // ติดตามการเข้างาน (หัวหน้างานขึ้นไป): รายวัน / สรุปรายเดือน / อนุมัติคำขอแก้เวลา
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PageHelper } from "@/components/Puinun";
 import { useApp } from "@/components/AuthProvider";
@@ -12,6 +12,7 @@ import { EcomLine, EcomTimeModal, useCanLogEcom, type EcomTarget } from "@/compo
 import { RejectModal } from "@/components/attendance/RejectModal";
 import { empName } from "@/components/shifts/common";
 import { errText, fetchAll, sb } from "@/lib/supabase";
+import { PERSON_DAY_ORDER, fetchRpcAll } from "@/lib/fetch-pages";
 import { downloadCsv } from "@/lib/csv";
 import { shortDay, thaiTime } from "@/lib/format";
 import { isGlobal, type AppRole } from "@/lib/types";
@@ -71,16 +72,24 @@ function useTeamRows(wh: string, from: string, to: string) {
   const { demo } = useApp();
   const [rows, setRows] = useState<TeamAttendanceRow[] | null>(null);
   const [err, setErr] = useState("");
+  const loadNo = useRef(0);
   const load = useCallback(async () => {
+    const no = ++loadNo.current; // เปลี่ยนคลัง/เดือนระหว่างโหลด: ทิ้งผลของรอบเก่า
     setRows(null);
     setErr("");
     if (demo) {
       const dates = monthDates(from.slice(0, 7)).filter((d) => d >= from && d <= to);
       return setRows(demo.previewTeamAttendance(dates, todayIso()) as TeamAttendanceRow[]);
     }
-    const { data, error } = await sb().rpc("warehouse_attendance", { p_wh: wh, p_from: from, p_to: to });
-    if (error) setErr(errText(error));
-    setRows((data ?? []) as TeamAttendanceRow[]);
+    // คลังใหญ่ทั้งเดือนเกิน 4,000 แถว ต้องดึงจนครบทุกหน้า
+    try {
+      const list = await fetchRpcAll<TeamAttendanceRow>(sb(), "warehouse_attendance", { p_wh: wh, p_from: from, p_to: to }, PERSON_DAY_ORDER, 2);
+      if (no === loadNo.current) setRows(list);
+    } catch (e) {
+      if (no !== loadNo.current) return;
+      setErr(errText(e));
+      setRows([]);
+    }
   }, [demo, wh, from, to]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก Supabase ตอนเปลี่ยนคลัง/วันที่

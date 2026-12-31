@@ -19,6 +19,7 @@ import { TimesheetReport } from "@/components/timesheet/TimesheetReport";
 import { LeaveFormReport, ShiftPlanReport } from "@/components/shop/ShopReports";
 import { cardsFor } from "@/lib/nav";
 import { useRpc } from "@/lib/useRpc";
+import { PERSON_DAY_ORDER } from "@/lib/fetch-pages";
 import { useReportFilter } from "./ReportFilter";
 import type { ReportId } from "./report-ids";
 import { DAY_TYPE, fmtHours, otBuckets, otTotal, rateLabel, ratesOf, type TeamOtRow } from "@/lib/ot";
@@ -192,8 +193,8 @@ const tdCls = "border-b border-line px-2 py-1.5";
 // ---------- สรุป OT ----------
 function OtReport({ wh, whName, range, period }: { wh: string; whName: string; range: Period; period: Period }) {
   const { demo } = useApp();
-  const { rows, err } = useRpc<TeamOtRow>("warehouse_ot", { p_wh: wh, p_from: range.start, p_to: range.end }, () => (demo?.previewOt(range.start) ?? []) as TeamOtRow[]);
-  const { rows: signRows, err: signErr } = useRpc<Signature & { user_id: string }>("warehouse_signatures", { p_wh: wh }, () => demo?.PREVIEW_SIGNATURES ?? []);
+  const { rows, err } = useRpc<TeamOtRow>("warehouse_ot", { p_wh: wh, p_from: range.start, p_to: range.end }, PERSON_DAY_ORDER, () => (demo?.previewOt(range.start) ?? []) as TeamOtRow[]);
+  const { rows: signRows, err: signErr } = useRpc<Signature & { user_id: string }>("warehouse_signatures", { p_wh: wh }, ["user_id"], () => demo?.PREVIEW_SIGNATURES ?? []);
   const signs = signRows ?? [];
   const [mode, setMode] = useState<"table" | "forms">("table");
   const approved = (rows ?? []).filter((r) => r.approval === "approved");
@@ -382,7 +383,7 @@ type DilRow = Person & { absent: number; late: number; no_punch: number; leave_d
 
 function DiligenceReport({ wh, whName, month, period }: { wh: string; whName: string; month: string; period: Period }) {
   const { demo } = useApp();
-  const { rows, err } = useRpc<DilRow>("warehouse_diligence", { p_wh: wh, p_month: month }, () => (demo?.previewDiligence(period.start, period.end) ?? []) as DilRow[]);
+  const { rows, err } = useRpc<DilRow>("warehouse_diligence", { p_wh: wh, p_month: month }, ["position", "employee_code", "user_id"], () => (demo?.previewDiligence(period.start, period.end) ?? []) as DilRow[]);
   const total = (rows ?? []).reduce((s, r) => s + Number(r.amount), 0);
   const got = (rows ?? []).filter((r) => Number(r.amount) > 0).length;
   function csv() {
@@ -456,7 +457,7 @@ type TravelRow = Person & { days: number; amount: number };
 
 function TravelReport({ wh, whName, range, period }: { wh: string; whName: string; range: Period; period: Period }) {
   const { demo } = useApp();
-  const { rows, err } = useRpc<TravelRow>("warehouse_travel", { p_wh: wh, p_from: range.start, p_to: range.end }, () => (demo?.previewTravel() ?? []) as TravelRow[]);
+  const { rows, err } = useRpc<TravelRow>("warehouse_travel", { p_wh: wh, p_from: range.start, p_to: range.end }, ["position", "employee_code", "user_id"], () => (demo?.previewTravel() ?? []) as TravelRow[]);
   const total = (rows ?? []).reduce((s, r) => s + Number(r.amount), 0);
   function csv() {
     downloadCsv(`ค่าเดินทาง_${whName.replace(/\s+/g, "")}_${period.start}_${period.end}.csv`, [
@@ -523,7 +524,7 @@ function LeaveReport({ wh, whName, period }: { wh: string; whName: string; perio
   const { demo } = useApp();
   const opts = useOptions(["leave_type"]);
   const typeOpts = demo ? demo.PREVIEW_LEAVE_TYPES : opts.leave_type;
-  const { rows, err } = useRpc<LeaveSumRow>("warehouse_leave_summary", { p_wh: wh, p_from: period.start, p_to: period.end }, () => (demo?.previewLeaveSummary() ?? []) as LeaveSumRow[]);
+  const { rows, err } = useRpc<LeaveSumRow>("warehouse_leave_summary", { p_wh: wh, p_from: period.start, p_to: period.end }, ["employee_code", "user_id", "leave_type"], () => (demo?.previewLeaveSummary() ?? []) as LeaveSumRow[]);
   const types = [...new Set((rows ?? []).map((r) => r.leave_type))];
   const people = useMemo(() => {
     const m = new Map<string, { p: LeaveSumRow; by: Record<string, number> }>();

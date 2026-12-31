@@ -1,7 +1,7 @@
 "use client";
 
 // OT (หัวหน้างานขึ้นไป): OT ที่คำนวณจากเวลาจริง เลือกหลายรายการแล้วอนุมัติ/ไม่อนุมัติ
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PageHelper } from "@/components/Puinun";
 import { useApp } from "@/components/AuthProvider";
@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Card, Empty, Loading, inputCls } from "@/componen
 import { RejectModal } from "@/components/attendance/RejectModal";
 import { empName } from "@/components/shifts/common";
 import { errText, sb } from "@/lib/supabase";
+import { PERSON_DAY_ORDER, fetchRpcAll } from "@/lib/fetch-pages";
 import { shortDay, thaiTime } from "@/lib/format";
 import { isGlobal, type AppRole } from "@/lib/types";
 import { useApprovalRights } from "@/lib/useApprovalRights";
@@ -16,6 +17,7 @@ import { addDays, todayIso } from "@/lib/shifts";
 import { APPROVAL, DAY_TYPE, fmtHours, otBuckets, otParts, rateLabel, type TeamOtRow } from "@/lib/ot";
 
 type Filter = "waiting" | "approved" | "rejected" | "all";
+const MAX_ITEMS = 1000; // อนุมัติครั้งละไม่เกินนี้ (ฐานข้อมูลรับได้ 3,000) เลือกมากกว่านี้ระบบแบ่งส่งให้
 const key = (r: { user_id: string; work_date: string }) => `${r.user_id}|${r.work_date}`;
 
 export default function OtPage() {
@@ -33,15 +35,22 @@ export default function OtPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
+  const loadNo = useRef(0);
   const load = useCallback(async () => {
+    const no = ++loadNo.current; // เปลี่ยนคลัง/วันที่ระหว่างโหลด: ทิ้งผลของรอบเก่า
     setRows(null);
     setSel(new Set());
     if (demo) return setRows(demo.previewOt(from) as TeamOtRow[]);
     // บทบาทของคนในคลัง (อนุมัติ OT ได้เฉพาะระดับที่ต่ำกว่า เช่น OT ของหัวหน้างานต้องให้ผู้จัดการแผนกอนุมัติ)
     sb().from("profiles").select("id, role").eq("warehouse_id", wh).then(({ data: ps }) => setRoles(Object.fromEntries((ps ?? []).map((p: { id: string; role: AppRole }) => [p.id, p.role]))));
-    const { data, error } = await sb().rpc("warehouse_ot", { p_wh: wh, p_from: from, p_to: to });
-    if (error) setMsg({ tone: "error", text: errText(error) });
-    setRows((data ?? []) as TeamOtRow[]);
+    try {
+      const list = await fetchRpcAll<TeamOtRow>(sb(), "warehouse_ot", { p_wh: wh, p_from: from, p_to: to }, PERSON_DAY_ORDER);
+      if (no === loadNo.current) setRows(list);
+    } catch (e) {
+      if (no !== loadNo.current) return;
+      setMsg({ tone: "error", text: errText(e) });
+      setRows([]);
+    }
   }, [demo, wh, from, to]);
 
   useEffect(() => {
@@ -76,11 +85,18 @@ export default function OtPage() {
       return;
     }
     setBusy(true);
-    const { data, error } = await sb().rpc("decide_ot", { p_items: items, p_approve: ok, p_note: note ?? null });
+    let done = 0;
+    let fail: unknown = null;
+    for (let i = 0; i < items.length && !fail; i += MAX_ITEMS) {
+      const { data, error } = await sb().rpc("decide_ot", { p_items: items.slice(i, i + MAX_ITEMS), p_approve: ok, p_note: note ?? null });
+      if (error) fail = error;
+      else done += Number(data ?? 0);
+    }
     setBusy(false);
     setReject(false);
-    if (error) return setMsg({ tone: "error", text: errText(error) });
-    setMsg({ tone: "success", text: `${ok ? "อนุมัติ" : "ไม่อนุมัติ"} ${data} รายการแล้ว` });
+    const text = `${ok ? "อนุมัติ" : "ไม่อนุมัติ"} ${done} รายการแล้ว`;
+    if (fail && !done) return setMsg({ tone: "error", text: errText(fail) });
+    setMsg(fail ? { tone: "error", text: `${text} ที่เหลือยังไม่สำเร็จ: ${errText(fail)}` } : { tone: "success", text });
     load();
   }
 
