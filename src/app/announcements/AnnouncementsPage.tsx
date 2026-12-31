@@ -35,7 +35,7 @@ type Form = {
 const MENU_OPTIONS = [...NAV_GROUPS, { title: "Dashboard", items: DASHBOARD_CARDS }, { title: "รายงาน", items: REPORT_CARDS }]
   .flatMap((g) => g.items.map((i) => ({ href: i.href, label: `${g.title} · ${i.label}` })))
   .filter((m, n, all) => all.findIndex((x) => x.href === m.href) === n); // หน้าที่อยู่ทั้งในเมนูพนักงานและในการ์ด แสดงครั้งเดียว
-const menuLabel = (href: string | null) => MENU_OPTIONS.find((m) => m.href === href)?.label.split(" · ").pop() ?? href ?? "";
+const menuLabel = (href: string | null) => MENU_OPTIONS.find((m) => m.href === href)?.label.split(" · ").slice(1).join(" · ") ?? href ?? "";
 
 export default function AnnouncementsPage() {
   const { demo } = useApp();

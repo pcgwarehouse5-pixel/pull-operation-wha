@@ -1,6 +1,6 @@
 "use client";
 
-// ลงเวลางานนอกระบบของพนักงาน RT: เริ่มแล้วกดบันทึก เสร็จแล้วกดปุ่มเดียว หรือกรอกย้อนหลัง · หัวหน้าคลังอนุมัติใน Warehouse Ops
+// ลงเวลางานนอกระบบของพนักงาน RT และ OP: เริ่มแล้วกดบันทึก เสร็จแล้วกดปุ่มเดียว หรือกรอกย้อนหลัง · หัวหน้าคลังอนุมัติใน Warehouse Ops
 import { useState } from "react";
 import { useApp } from "@/components/AuthProvider";
 import { Icon } from "@/components/Icon";

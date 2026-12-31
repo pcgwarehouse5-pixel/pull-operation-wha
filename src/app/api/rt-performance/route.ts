@@ -1,4 +1,4 @@
-// ผลงานรถยก RT: ถามแอป Warehouse Ops ในนามผู้ใช้ที่ล็อกอินอยู่ (ฝั่งโน้นตรวจตัวตนและสิทธิ์ซ้ำเอง ไม่เชื่อค่าที่ส่งไป)
+// ผลงานรถยก RT และพนักงานจัดงาน OP: ถามแอป Warehouse Ops ในนามผู้ใช้ที่ล็อกอินอยู่ (ฝั่งโน้นตรวจตัวตนและสิทธิ์ซ้ำเอง ไม่เชื่อค่าที่ส่งไป)
 // รูปของ 3 อันดับแรกเติมที่นี่ เฉพาะคนที่ผู้เรียกมีสิทธิ์เห็นรูปอยู่แล้ว (photo_paths) · รหัสพนักงานตัดทิ้งก่อนส่งให้หน้าจอ
 import { getCaller, json, userClient } from "@/lib/server";
 
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     res = await fetch(URL, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${caller.token}` },
-      body: JSON.stringify({ action: b.action, anchor: b.anchor, id: b.id ?? null, task: b.task, start: b.start, end: b.end ?? null, note: b.note }),
+      body: JSON.stringify({ action: b.action, team: b.team, anchor: b.anchor, id: b.id ?? null, task: b.task, start: b.start, end: b.end ?? null, note: b.note }),
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(28_000),

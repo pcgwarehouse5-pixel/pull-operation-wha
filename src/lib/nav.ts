@@ -33,7 +33,7 @@ export const DASHBOARD_CARDS: HubCard[] = [
   { no: 3, key: "pull-stats", module: "pull", href: "/pull/stats", label: "สถิติจองคน & คนเหลือ", desc: "ย้อนหลังแต่ละตำแหน่ง จองเท่าไหร่ เหลือเท่าไหร่ ใช้ตัดสินลด/เพิ่มคน", icon: "chart", minRole: "supervisor" },
   { no: 4, key: "pull-ranking", module: "pull", href: "/pull/ranking", label: "ลำดับทักษะพนักงาน", desc: "ในแต่ละตำแหน่ง ใครมีทักษะมากที่สุด แต่ละทักษะมีกี่คน", icon: "chart", minRole: "supervisor" },
   { no: 5, key: "loading-scores", href: "/loading-scores", label: "คะแนนทีมโหลด", desc: "คะแนนการโหลดของฉัน และอันดับเทียบกับเพื่อน", icon: "truck", short: "คะแนนโหลด", module: "pull", loadingTeam: true },
-  { no: 6, key: "rt-performance", href: "/rt-performance", label: "ผลงานรถยก RT", desc: "อันดับ คะแนน ความเร็ว และลงเวลางานนอก", icon: "forklift", short: "ผลงาน RT", module: "pull", rtTeam: true },
+  { no: 6, key: "rt-performance", href: "/rt-performance", label: "ผลงาน RT · OP", desc: "อันดับ คะแนน ความเร็ว และลงเวลางานนอก", icon: "forklift", short: "ผลงาน", module: "pull", rtTeam: true },
 ];
 
 export const REPORT_CARDS: HubCard[] = [
@@ -71,7 +71,7 @@ export const NAV_GROUPS: { id: "top" | "mine" | "time" | "staff" | "pull" | "man
       { key: "my-position", href: "/my-position", label: "ตำแหน่งงานวันนี้", desc: "ตำแหน่งที่หัวหน้าจัดให้ และเวลาพัก", icon: "grid", short: "ตำแหน่ง", timekeeping: true, module: "pull" },
       { key: "mistakes", href: "/mistakes", label: "การทำงานผิดพลาด", desc: "รายการของฉัน และอันดับของแต่ละตำแหน่ง", icon: "alert", short: "ผิดพลาด", module: "pull" },
       { key: "loading-scores", href: "/loading-scores", label: "คะแนนทีมโหลด", desc: "คะแนนการโหลดของฉัน และอันดับเทียบกับเพื่อน", icon: "truck", short: "คะแนนโหลด", module: "pull", loadingTeam: true, staffOnly: true },
-      { key: "rt-performance", href: "/rt-performance", label: "ผลงานรถยก RT", desc: "อันดับ คะแนน ความเร็ว และลงเวลางานนอก", icon: "forklift", short: "ผลงาน RT", module: "pull", rtTeam: true, staffOnly: true },
+      { key: "rt-performance", href: "/rt-performance", label: "ผลงาน RT · OP", desc: "อันดับ คะแนน ความเร็ว และลงเวลางานนอก", icon: "forklift", short: "ผลงาน", module: "pull", rtTeam: true, staffOnly: true },
       { key: "notifications", href: "/notifications", label: "แจ้งเตือน", desc: "ใบลา คำขอแก้เวลา ตารางกะ ลืมลงเวลา", icon: "bell" },
       { key: "profile", href: "/profile", label: "ข้อมูลของฉัน", desc: "ข้อมูลส่วนตัวและรหัสผ่าน", icon: "user" },
     ],
@@ -125,9 +125,9 @@ export const NAV_GROUPS: { id: "top" | "mine" | "time" | "staff" | "pull" | "man
 export const seesLoadingScores = (position: string | null | undefined, warehouseCode: string | null | undefined, hasScore: boolean) =>
   hasScore || (position?.trim() === "Team Load" && warehouseCode === "WH5");
 
-/** พนักงานคนนี้เห็นเมนูผลงานรถยกไหม: ตำแหน่ง RT ของคลัง 5 และ 32 */
+/** พนักงานคนนี้เห็นเมนูผลงานไหม: รถยก RT และพนักงานจัดงาน OP ของคลัง 5 และ 32 */
 export const seesRtPerformance = (position: string | null | undefined, warehouseCode: string | null | undefined) =>
-  position?.trim() === "RT" && (warehouseCode === "WH5" || warehouseCode === "WH32");
+  ["RT", "OP"].includes(position?.trim() ?? "") && (warehouseCode === "WH5" || warehouseCode === "WH32");
 
 /** สิทธิ์ HR (null = ไม่ใช่ HR) · office = บัญชี HR โดยเฉพาะ ไม่ลงเวลา ไม่อยู่ในตารางกะ */
 export type HrAccess = { office: boolean } | null;
