@@ -68,6 +68,7 @@ export function AppShell({
   actions,
   minRole,
   hrToo,
+  ownLang,
 }: {
   title: string;
   children: ReactNode;
@@ -78,6 +79,7 @@ export function AppShell({
   back?: string | null; // ไม่ใส่ = หน้าที่เปิดจากการ์ดกลับไปหน้ารวม หน้าอื่นกลับหน้าหลัก
   actions?: ReactNode;
   minRole?: AppRole; // บทบาทขั้นต่ำที่เปิดหน้านี้ได้ (ข้อมูลยังถูกกันซ้ำด้วยกฎในฐานข้อมูล)
+  ownLang?: boolean; // หน้านี้มีปุ่มสลับภาษาของตัวเองแล้ว ไม่แสดงซ้ำที่แถบหัว
   hrToo?: boolean; // ผู้ใช้สิทธิ์ HR เปิดได้ด้วย แม้บทบาทต่ำกว่า minRole
 }) {
   const { profile, signOut, preview, modules, loadingTeam, rtTeam, hr } = useApp();
@@ -150,12 +152,16 @@ export function AppShell({
           )}
           {home && <span className="hidden flex-1 lg:block" />}
           {actions}
-          <span className="lg:hidden">
-            <LanguageSwitch onDark />
-          </span>
-          <span className="hidden lg:inline-flex">
-            <LanguageSwitch />
-          </span>
+          {!ownLang && (
+            <>
+              <span className="lg:hidden">
+                <LanguageSwitch onDark />
+              </span>
+              <span className="hidden lg:inline-flex">
+                <LanguageSwitch />
+              </span>
+            </>
+          )}
           <NotificationBell />
         </div>
         <span className="lg:hidden">

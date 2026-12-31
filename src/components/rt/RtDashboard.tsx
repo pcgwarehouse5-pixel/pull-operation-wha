@@ -1,10 +1,9 @@
 "use client";
 
-// Dashboard ผลงานหน้าเดียว (รถยก RT / พนักงานจัดงาน OP): อันดับของฉัน (สัปดาห์ + เดือน) · 3 อันดับแรก · ภาพรวมทีม 2 มุม · ความผิดพลาดที่ถูกหัก
+// Dashboard ผลงานทีมสำหรับหัวหน้า (รถยก RT / พนักงานจัดงาน OP) หน้าของพนักงานอยู่ที่ MyResults.tsx · 3 อันดับแรก · ภาพรวมทีม 2 มุม · ความผิดพลาดที่ถูกหัก
 import { useState } from "react";
 import { FramedPhoto } from "@/components/FramedPhoto";
 import { Icon, type IconName } from "@/components/Icon";
-import { Puinun } from "@/components/Puinun";
 import { Alert, Badge, Button, Empty } from "@/components/ui";
 import { useI18n } from "@/i18n";
 import type { MsgKey } from "@/i18n/th";
@@ -23,8 +22,6 @@ export function RtDashboard({ data, busy, onAnchor }: { data: RtView; busy: bool
 
   return (
     <div className={`space-y-4 transition-opacity ${busy ? "opacity-60" : ""}`} aria-busy={busy}>
-      {data.isRt && <MyRanks data={data} span={span} onSpan={setSpan} label={label} />}
-
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5">
         <div className="flex rounded-full bg-white p-1 ring-1 ring-line" role="group" aria-label={t("ls.span")}>
           {(["week", "month"] as Span[]).map((s) => (
@@ -55,63 +52,29 @@ export function RtDashboard({ data, busy, onAnchor }: { data: RtView; busy: bool
         <>
           <Podium top={b.top} />
           <Team b={b} data={data} />
-          {data.isRt && b.me && <Mine p={b.me} data={data} />}
           {b.people && <Everyone people={b.people} />}
         </>
       )}
 
-      <details className="rounded-[18px] bg-white px-4 py-3 text-[14px] leading-relaxed text-ink/85 ring-1 ring-line">
-        <summary className="min-h-8 cursor-pointer text-[15px] font-bold text-brand">{t("rt.how")}</summary>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5">
-          <li>{t("rt.howPoints", { jobs: t(data.team === "op" ? "rt.jobs.op" : "rt.jobs.rt"), off: n0(data.offPerHour) })}</li>
-          <li>{t("rt.howSpeed")}</li>
-          <li>{t("rt.howRank")}</li>
-          <li>{t("rt.howTarget", { s: n1(data.speedTarget), m: n0(data.monthTarget) })}</li>
-        </ul>
-      </details>
+      <HowScored data={data} />
       {data.dataUntil && <p className="px-1 text-[13px] text-muted">{t("rt.until", { t: fmt.dateTime(data.dataUntil) })}</p>}
     </div>
   );
 }
 
-/** อันดับของฉัน: เห็นสัปดาห์และเดือนพร้อมกันเสมอ */
-function MyRanks({ data, span, onSpan, label }: { data: RtView; span: Span; onSpan: (s: Span) => void; label: (s: Span) => string }) {
+/** วิธีคิดคะแนน (ใช้ทั้งหน้าของพนักงานและหัวหน้า) */
+export function HowScored({ data }: { data: RtView }) {
   const { t } = useI18n();
-  const best = Math.min(data.week.me?.rank ?? 99, data.month.me?.rank ?? 99);
-  const up = data[span].me?.up;
   return (
-    <section className="overflow-hidden rounded-[22px] bg-[#fff6d6]" aria-label={t("rt.myRank")}>
-      <div className="flex items-end gap-2 pr-3 pl-2 sm:pr-5">
-        <Puinun pose={best <= 3 ? "happy" : best < 99 ? "run" : "fight"} height={128} className="-mb-1 hidden sm:block" />
-        <div className="min-w-0 flex-1 py-3.5 pl-1.5 sm:pl-0">
-          <h2 className="mb-2 text-[17px] font-bold text-brand">{t("rt.myRank")}</h2>
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-            {(["week", "month"] as Span[]).map((s) => {
-              const me = data[s].me;
-              return (
-                <button key={s} type="button" aria-pressed={span === s} onClick={() => onSpan(s)} className={`min-w-0 rounded-2xl bg-white p-3 text-left ring-2 ${span === s ? "ring-brand" : "ring-transparent"}`}>
-                  <span className="block text-[14px] font-bold text-ink">{t(s === "week" ? "rt.week" : "rt.month")}</span>
-                  <span className="block truncate text-[12px] text-muted">{label(s)}</span>
-                  {me ? (
-                    <>
-                      <span className="num mt-1 flex items-baseline gap-1.5">
-                        <span className="text-[44px] leading-none font-bold text-brand">{me.rank}</span>
-                        <span className="text-[14px] text-muted">{t("rt.ofPeople", { n: me.total })}</span>
-                      </span>
-                      <span className="num mt-1.5 block text-[16px] font-bold">{t("ls.points", { n: n0(me.points) })}</span>
-                      <span className="num block text-[13px] text-ink/80">{me.speedRank ? t("rt.speedRank", { r: me.speedRank, n: data[s].speedRanked }) : t("rt.noSpeedRank")}</span>
-                    </>
-                  ) : (
-                    <span className="mt-2 block text-[14px] leading-snug text-muted">{t("rt.noMine")}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          {data[span].me && <p className="num mt-2.5 text-[15px] font-semibold">{up ? t("ls.gap", { n: n0(up.gap), r: up.rank }) : t("rt.first")}</p>}
-        </div>
-      </div>
-    </section>
+    <details className="rounded-[18px] bg-white px-4 py-3 text-[14px] leading-relaxed text-ink/85 ring-1 ring-line">
+      <summary className="min-h-8 cursor-pointer text-[15px] font-bold text-brand">{t("rt.how")}</summary>
+      <ul className="mt-2 list-disc space-y-1.5 pl-5">
+        <li>{t("rt.howPoints", { jobs: t(data.team === "op" ? "rt.jobs.op" : "rt.jobs.rt"), off: n0(data.offBonus ?? 20) })}</li>
+        <li>{t("rt.howSpeed")}</li>
+        <li>{t("rt.howRank")}</li>
+        <li>{t("rt.howTarget", { s: n1(data.speedTarget), m: n0(data.monthTarget) })}</li>
+      </ul>
+    </details>
   );
 }
 
@@ -208,72 +171,6 @@ function Team({ b, data }: { b: RtBoard; data: RtView }) {
         ))}
       </dl>
     </section>
-  );
-}
-
-/** คะแนนของฉันมาจากไหน + ความผิดพลาดที่ถูกหัก + กราฟรายวัน */
-function Mine({ p, data }: { p: RtPerson; data: RtView }) {
-  const { t, fmt } = useI18n();
-  return (
-    <section>
-      <h2 className="mb-2 px-1 text-[17px] font-bold">{t("rt.mine")}</h2>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-[20px] bg-white p-4 ring-1 ring-line">
-          <dl className="num text-[16px]">
-            {([["rt.sys", n0(p.systemPoints), ""], ["rt.off", `+${n0(p.offPoints)}`, ""], ["rt.cut", p.penalty ? `−${n0(p.penalty)}` : "0", p.penalty ? "text-bad" : ""]] as const).map(([k, v, c]) => (
-              <div key={k} className="flex justify-between gap-3 py-1.5"><dt>{t(k)}</dt><dd className={`font-bold ${c}`}>{v}</dd></div>
-            ))}
-            <div className="mt-1 flex items-baseline justify-between gap-3 border-t-2 border-ink pt-2">
-              <dt className="font-bold">{t("rt.net")}</dt>
-              <dd className="text-[28px] leading-none font-bold text-brand">{n0(p.points)}</dd>
-            </div>
-          </dl>
-          {data.team === "op" && <p className="num mt-3 text-[15px] font-semibold">{t("rt.myJobs", { a: n0(p.pallets.case ?? 0), b: n0(p.pallets.drag ?? 0) })}</p>}
-          <p className="num mt-3 text-[15px]">{p.speed === null ? t("rt.noSpeed") : t("rt.mySpeed", { n: n1(p.speed), t: n1(data.speedTarget), h: n1(p.hours) })}</p>
-          {p.group && <p className="mt-2 rounded-xl bg-sky px-3 py-2 text-[14px] leading-snug">{t(`rt.me.${p.group}`)}</p>}
-          {p.mistakes.length > 0 && (
-            <ul className="mt-3 space-y-1.5">
-              {p.mistakes.map((m, i) => (
-                <li key={i} className="flex items-start justify-between gap-3 rounded-xl bg-[#fdecee] px-3 py-2 text-[14px] text-[#8f1420]">
-                  <span className="min-w-0 break-words">{fmt.day(m.date)} · {m.cause}</span>
-                  <span className="num shrink-0 font-bold">−{n0(m.points ?? data.mistakePenalty)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <Daily daily={p.daily} />
-      </div>
-    </section>
-  );
-}
-
-function Daily({ daily }: { daily: RtPerson["daily"] }) {
-  const { t, fmt } = useI18n();
-  const [pick, setPick] = useState<string | null>(null);
-  const max = Math.max(...daily.map((d) => d.points), 1);
-  const cur = daily.find((d) => d.date === pick) ?? daily.at(-1);
-  return (
-    <div className="flex flex-col rounded-[20px] bg-white p-4 ring-1 ring-line">
-      <h3 className="text-[15px] font-bold text-brand">{t("rt.daily")}</h3>
-      {!cur ? (
-        <p className="mt-2 text-[15px] text-muted">{t("rt.noMine")}</p>
-      ) : (
-        <>
-          <p className="num mt-1 text-[15px]" aria-live="polite">
-            <b>{fmt.day(cur.date)}</b> · {t("ls.points", { n: n0(cur.points) })}{cur.speed !== null && <> · {t("rt.speedOf", { n: n1(cur.speed) })}</>}
-          </p>
-          <div className="mt-3 flex h-40 items-stretch gap-0.5 border-b border-line">
-            {daily.map((d) => (
-              <button key={d.date} type="button" aria-label={`${fmt.day(d.date)} ${t("ls.points", { n: n0(d.points) })}`} onClick={() => setPick(d.date)} onMouseEnter={() => setPick(d.date)} className="flex min-w-0 flex-1 items-end justify-center">
-                <span className={`block w-full max-w-9 rounded-t-[4px] ${d.date === cur.date ? "bg-brand" : "bg-[#8fa3d1]"}`} style={{ height: `${Math.max(2, (d.points / max) * 100)}%` }} />
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 flex justify-between text-[12px] text-muted"><span>{fmt.day(daily[0].date)}</span>{daily.length > 1 && <span>{fmt.day(daily.at(-1)!.date)}</span>}</p>
-        </>
-      )}
-    </div>
   );
 }
 

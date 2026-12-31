@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Thai_Looped, Noto_Sans_Myanmar } from "next/font/google";
+import { IBM_Plex_Sans_Thai_Looped, Noto_Sans_Myanmar, Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { LocaleProvider } from "@/i18n";
@@ -9,6 +9,8 @@ import { NavProgress } from "@/components/NavProgress";
 // ไทย: แบบมีหัว อ่านง่ายสำหรับทุกคน / พม่า: Noto Sans Myanmar (ฟอนต์ถูกเก็บไว้กับเว็บเอง ไม่ดึงจาก Google ตอนใช้งาน)
 const thai = IBM_Plex_Sans_Thai_Looped({ subsets: ["thai", "latin"], weight: ["400", "500", "600", "700"], variable: "--font-thai", display: "swap" });
 const burmese = Noto_Sans_Myanmar({ subsets: ["myanmar"], weight: ["400", "600", "700"], variable: "--font-my", display: "swap", preload: false });
+// หัวข้อ/ตัวเลขหน้า "ผลงานของฉัน" (ตัวไม่มีหัวตามแบบ) โหลดเฉพาะเมื่อเปิดหน้านั้น
+const board = Noto_Sans_Thai({ subsets: ["thai", "latin"], variable: "--font-board", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: "WHA Workforce",
@@ -40,7 +42,7 @@ const PWA_BOOT = `(function(){
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="th" className={`h-full antialiased ${thai.variable} ${burmese.variable}`}>
+    <html lang="th" className={`h-full antialiased ${thai.variable} ${burmese.variable} ${board.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PWA_BOOT }} />
       </head>
